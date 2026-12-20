@@ -1,3 +1,6 @@
+import {showCouncil, attachReasoning, localReply, dossier} from './council.js';
+import {castSheet, walkFrame} from './cast.js';
+let resumeDoor=null, sceneRun=0;
 import { API_BASE } from "./assets/config.js";
 
 const canvas = document.getElementById("gameCanvas");
@@ -10,7 +13,7 @@ const VIEW_H = Math.floor(canvas.height / TILE_SIZE);
 const WORLD_DEFAULT_W = 56;
 const WORLD_DEFAULT_H = 42;
 const MOVE_SPEED = 3;
-const CURRENT_MODEL = "gpt-4o-mini";
+const CURRENT_MODEL = "gpt-6-luna";
 const INSIGHTS_REQUIRED = 2;
 const FORCE_DECISION_TURNS = 7;
 const MINIGAME_INTRO_FRAMES = 105;
@@ -1837,7 +1840,7 @@ function nextSceneFallback(fromSceneId = state.currentSceneId) {
   }
   const keys = Object.keys(state.scenario?.scenes || {});
   if (!keys.length) return null;
-  return keys.find((k) => k !== fromSceneId) || keys[0];
+  return keys.includes("level_1") ? "level_1" : keys[0];
 }
 
 function saveGame() {
@@ -1848,6 +1851,8 @@ function saveGame() {
     intelPoints: state.meta.intelPoints,
     fastTrackCharges: state.meta.fastTrackCharges,
     tutorialCompleted: state.tutorial.completedLevel1,
+    door: state.hasVoted && !state.levelData?.isTutorialLevel ? state.pendingDoorTarget : null,
+    heard: !state.levelData?.isTutorialLevel ? getDebateNpcs().filter(n=>n.talkedTo).map(n=>n.personaId) : [],
   };
   try { localStorage.setItem("rpg_save", JSON.stringify(saveData)); }
   catch { console.warn("Sauvegarde locale indisponible"); }
@@ -1864,6 +1869,7 @@ function loadSavedGame() {
     state.meta.intelPoints = data.intelPoints || 0;
     state.meta.fastTrackCharges = data.fastTrackCharges || 0;
     state.tutorial.completedLevel1 = !!data.tutorialCompleted;
+    resumeDoor=data;
     return data.currentSceneId;
   } catch (e) {
     console.error("Load error:", e);
@@ -1872,7 +1878,7 @@ function loadSavedGame() {
 }
 
 function buildTutorialScene() {
-  const nextId = state.scenario?.scenes?.level_2 ? "level_2" : nextSceneFallback("level_1");
+  const nextId = "level_1";
   return {
     id: "level_1",
     isTutorialLevel: true,
@@ -2048,8 +2054,7 @@ function ensureTutorialUI() {
   if (uiTutorialSkip && !uiTutorialSkip.dataset.bound) {
     uiTutorialSkip.dataset.bound = "1";
     uiTutorialSkip.addEventListener("click", () => {
-      completeTutorialLevel1(true);
-      addMessage("system", "[SYSTEME] Tutoriel passe. Tu es libre d'explorer.", state.currentChatTarget, true);
+      enterValley();
     });
   }
 }
@@ -2088,6 +2093,11 @@ function startTutorialLevel1() {
   updateTutorialUI();
 }
 
+function enterValley(){
+  completeTutorialLevel1(true);
+  collapseChatPanel();
+  loadLevel("level_1");
+}
 function completeTutorialLevel1(skipped = false) {
   state.tutorial.active = false;
   state.tutorial.completedLevel1 = true;
@@ -2204,17 +2214,7 @@ function tryUseFastTrackCommand(inputText) {
     return true;
   }
 
-  state.meta.fastTrackCharges -= 1;
-  const exitId = chooseExitHeuristically(inputText);
-  const exit = resolveExitById(exitId);
-  unlockDoor(exit?.target || nextSceneFallback());
-  addMessage(
-    "system",
-    `[SYSTEME] /trancher active. Decision rapide: ${exit?.id || "AUTO"}. Charges restantes: ${state.meta.fastTrackCharges}.`,
-    state.currentChatTarget,
-    true,
-  );
-  updateObjectiveInfo();
+  if (!state.hasVoted) openVotingTerminal(state.levelData,true);
   return true;
 }
 function updateObjectiveInfo() {
@@ -2225,7 +2225,7 @@ function updateObjectiveInfo() {
   const targetTotal = npcs.length;
 
   const lockText = state.hasVoted ? "PORTE: OUVERTE" : "PORTE: VERROUILLEE";
-  const turns = "Debat " + p.userTurns + "/" + p.forceDecisionTurns;
+  const turns = "Échanges · " + p.userTurns;
   const quest = "Conseillers: " + talkedTotal + "/" + targetTotal;
   const tutorialLabel = safeText(TUTORIAL_STEPS[state.tutorial.step]);
   const tutorialShort = tutorialLabel.length > 56 ? tutorialLabel.slice(0, 56) + "..." : tutorialLabel;
@@ -2237,7 +2237,7 @@ function updateObjectiveInfo() {
         ? "Level 0: resols le puzzle du terminal avant le vote"
         : talkedTotal < targetTotal
           ? "Parle a tous (" + talkedTotal + "/" + targetTotal + ")"
-          : "Vote a l'autel ou tranche dans le chat";
+          : "Vote au Conseil ou à l’autel";
 
   uiObjective.textContent = turns + " | " + quest + " | " + lockText + " | " + targetText;
 
@@ -2978,14 +2978,6 @@ function spawnAmbientNPCs() {
   });
 }
 
-function showPlayerSelection() {
-  return new Promise((resolve) => {
-    // Overriding the selection modal in RPG mode since there's no pixel picking here.
-    state.assets.playerPresetIndex = 0;
-    resolve();
-  });
-}
-
 async function loadJson(path) {
   const res = await fetch(path);
   if (!res.ok) throw new Error(`Missing file: ${path}`);
@@ -3173,22 +3165,9 @@ function pickNpcMinigame(sceneId, zoneTheme, idx, fallbackPool = null) {
   return combined[idx % combined.length];
 }
 
-function maybeUnlockDoorByProgress(reason = "AUTO") {
-  if (state.hasVoted) return false;
-  if (isTutorialActive()) return false;
-  if (!allDebateNpcsTalked()) return false;
-  if (sceneNeedsTerminalPuzzle() && !state.sceneProgress.terminalPuzzleSolved) return false;
-
-  const p = state.sceneProgress;
-  if (p.userTurns < p.forceDecisionTurns) return false;
-  if (!hasMinimalJustification(p.lastPlayerInput)) return false;
-
-  const exitId = chooseExitHeuristically(p.lastPlayerInput);
-  const targetExit = resolveExitById(exitId);
-  unlockDoor(targetExit?.target || nextSceneFallback());
-  const label = targetExit?.id || "AUTO";
-  addMessage("system", "[SYSTEME] Limite de debat atteinte. Decision appliquee: " + label + ". Porte deverrouillee.", state.currentChatTarget, true);
-  return true;
+function maybeUnlockDoorByProgress(reason) {
+  if(reason==="PROGRESSION" && !state.hasVoted && state.sceneProgress.userTurns===state.sceneProgress.forceDecisionTurns && !isTutorialActive())
+    addMessage("system","Tu peux poursuivre le débat ou préparer ton propre verdict dans le Conseil.",state.currentChatTarget,true);
 }
 function getLastAssistantMessage(personaId) {
   const history = ensureSession(personaId).filter((m) => m.role === "assistant");
@@ -3274,7 +3253,7 @@ async function loadLevel(sceneId) {
   const levelNum = parseLevelNumber(targetId);
   uiLevel.textContent = Number.isNaN(levelNum) ? targetId : `${levelNum} / 50`;
 
-  saveGame(); // Save progress at level start
+  ++sceneRun;
 
   const { current, narratorId } = isTutorialLevel ? buildTutorialPersonas() : buildScenePersonas(scene);
   state.currentPersonas = current;
@@ -3307,7 +3286,9 @@ async function loadLevel(sceneId) {
     state.world.zoneNames?.length ? `Zones: ${state.world.zoneNames.join(" | ")}` : "",
     "Objectif: explorer, debattre puis trancher.",
   ].filter(Boolean).join("\n");
-  startDialog("INTRO NIVEAU", introLines);
+  startDialog(isTutorialLevel?"Bienvenue":("Dossier "+levelNum),isTutorialLevel
+    ?"Ouvre le Conseil pour débattre tout de suite. Pour apprendre à explorer, touche Suite ou appuie sur Espace, puis suis les objectifs."
+    : introLines);
 
   const personaList = Object.values(current);
   const worldZones = world.zones || [];
@@ -3359,6 +3340,7 @@ async function loadLevel(sceneId) {
 
         if (!self.talkedTo) {
           self.talkedTo = true;
+          saveGame();
           const others = getDebateNpcs().filter((e) => !e.talkedTo && e.personaId !== persona.id);
           if (others.length > 0) {
             const nextPersona = state.currentPersonas[others[0].personaId] || state.personas[others[0].personaId];
@@ -3433,7 +3415,7 @@ async function loadLevel(sceneId) {
       if (!state.hasVoted) {
         startDialog(
           "SYSTEM",
-          "Porte verrouillee. Debats + indices ouvrent une synthese auto. Sinon vote manuel a l'autel.",
+          "Consulte les témoins puis vote dans le Conseil ou à l’autel.",
         );
         return;
       }
@@ -3480,6 +3462,12 @@ async function loadLevel(sceneId) {
   });
 
   spawnAmbientNPCs();
+  if(!isTutorialLevel && resumeDoor?.currentSceneId===targetId) {
+    if(Array.isArray(resumeDoor.heard)) for(const n of getDebateNpcs()) n.talkedTo=resumeDoor.heard.includes(n.personaId);
+    if(resumeDoor.door && resolveSceneId(resumeDoor.door)) unlockDoor(resumeDoor.door);
+  }
+  resumeDoor=null;
+  saveGame();
 
   // Removed fake props loop to avoid confusion with real interactable objects
 
@@ -3488,24 +3476,7 @@ async function loadLevel(sceneId) {
     addMessage("assistant", `*${narrativeText}*`, narratorId, true);
   }
 
-  if (!isTutorialLevel && ensureSession(narratorId).length <= 1) {
-    const introPrompt = `
-ROLE: ${state.currentPersonas[narratorId].name || state.currentPersonas[narratorId].displayName}.
-SCENE: "${safeText(scene?.narrative?.context) || safeText(scene?.theme)}".
-
-TASK:
-1) Welcome the mediator briefly.
-2) Explain the conflict in a neutral and factual way.
-3) Give one immediate decision axis.
-
-FORMAT:
-- French language.
-- Max 65 words.
-- One compact block.
-`;
-    await callBot(introPrompt, narratorId, true);
-  }
-
+  // Le contexte et les témoignages sont fournis par le scénario. L'IA attend un message.
   if (isTutorialLevel) {
     addMessage(
       "system",
@@ -3537,35 +3508,23 @@ function closeDialog() {
   state.isLocked = false;
 }
 
-async function callAIInternal(systemPrompt) {
-  let res = await fetch(`${API_BASE}/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: CURRENT_MODEL, messages: [], system: systemPrompt }),
-  });
-
-  let data = null;
+async function askWorker(system,messages) {
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),14000);
   try {
-    data = await res.json();
-  } catch (_e) {
-    data = null;
-    // Fallback to text if JSON parsing fails
-    const text = await res.text();
-    console.warn("AI response not JSON, trying to parse as text:", text);
-    return text; // Return raw text for further processing
-  }
-
-  if (!res.ok || !data?.reply) {
-    res = await fetch(`${API_BASE}/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "gpt-4o-mini", messages: [], system: systemPrompt }),
-    });
-    data = await res.json();
-  }
-
-  const reply = String(data?.reply || "").replace(/```json/g, "").replace(/```/g, "").trim();
-  return reply;
+    for (const model of [CURRENT_MODEL,"gpt-4o-mini"]) {
+      const res=await fetch(API_BASE+"/chat",{
+        method:"POST", signal:ctrl.signal, headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({system,messages,model,temperature:1})
+      });
+      if(model===CURRENT_MODEL && [400,404,422].includes(res.status)) continue;
+      if(!res.ok) break;
+      const {reply}=await res.json();
+      if(typeof reply==="string" && reply.trim()) return reply.trim();
+      break;
+    }
+    throw new Error("IA indisponible");
+  } finally {clearTimeout(timer);}
 }
 
 async function callBot(systemPrompt, targetId, isIntro = false) {
@@ -3582,30 +3541,10 @@ async function callBot(systemPrompt, targetId, isIntro = false) {
     if (uiChatLog.lastElementChild) uiChatLog.lastElementChild.dataset.loadingId = loadingId;
   }
 
+  const run=sceneRun;
   try {
-    let res = await fetch(`${API_BASE}/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: CURRENT_MODEL, messages: messagesToSend, system: systemPrompt }),
-    });
-    let data = null;
-    const text = await res.text();
-    try {
-      data = JSON.parse(text);
-    } catch (_e) {
-      data = null;
-    }
-
-    if (!res.ok || !data?.reply) {
-      const fallbackRes = await fetch(`${API_BASE}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "gpt-4o-mini", messages: messagesToSend, system: systemPrompt }),
-      });
-      data = await fallbackRes.json();
-    }
-
-    const reply = safeText(data?.reply);
+    const reply=await askWorker(systemPrompt,messagesToSend);
+    if(run!==sceneRun) return;
     const chunks = reply
       .split("###")
       .map((x) => x.trim())
@@ -3632,64 +3571,15 @@ async function callBot(systemPrompt, targetId, isIntro = false) {
       const loadingNode = [...uiChatLog.children].find((el) => el.dataset && el.dataset.loadingId === loadingId);
       if (loadingNode) loadingNode.remove();
     }
-    addMessage("assistant", `Erreur IA: ${String(e.message || e)}`, targetId, true);
+    if(run!==sceneRun) return;
+    addMessage("system", "Sans IA · "+localReply(state.levelData,state.currentPersonas[targetId],turnCount),targetId,true);
   }
 }
 
-function deriveValueTags(text) {
-  const norm = normalizeText(text);
-  const values = [];
-  if (/(justice|egalite|equite|droits?)/.test(norm)) values.push("Justice");
-  if (/(securite|proteger|protection|risque|danger)/.test(norm)) values.push("Securite");
-  if (/(liberte|autonomie|choix|individu)/.test(norm)) values.push("Liberte");
-  if (/(empath|compassion|souffrance|dignite)/.test(norm)) values.push("Empathie");
-  if (/(nature|climat|planete|vivant|ecosysteme)/.test(norm)) values.push("Respect du vivant");
-  if (/(responsab|consequ|futur|durable)/.test(norm)) values.push("Responsabilite");
-  if (!values.length) values.push("Responsabilite");
-  return values.slice(0, 3);
-}
-
-function buildFallbackVoteSummary(decision, justification, sceneText, decisionId) {
-  const values = deriveValueTags(decision + " " + justification);
-  return {
-    values,
-    shortTerm: "Ta decision peut soulager une partie des personnes concernees tout de suite.",
-    longTerm: "Sur le long terme, il faudra verifier les effets secondaires et ajuster la regle.",
-    blindSpot: "Le camp le moins entendu risque de se sentir exclu du resultat.",
-    question: "Si tu devais expliquer ce choix a une classe plus jeune, que dirais-tu ?",
-    decisionId: decisionId || "AUTO",
-    sceneText: safeText(sceneText),
-  };
-}
-
-async function generateVoteSummary(decision, justification, sceneText, decisionId) {
-  const fallback = buildFallbackVoteSummary(decision, justification, sceneText, decisionId);
-  try {
-    const prompt = [
-      "Tu es un coach philo pour enfants (8 a 11 HarmoS).",
-      "Produis une synthese courte, neutre et non-jugeante apres un vote ethique.",
-      "Contexte: " + safeText(sceneText),
-      "Decision: " + safeText(decision),
-      "Justification: " + safeText(justification),
-      "Reponds UNIQUEMENT en JSON valide:",
-      "{\"values\":[\"...\",\"...\"],\"shortTerm\":\"...\",\"longTerm\":\"...\",\"blindSpot\":\"...\",\"question\":\"...\"}",
-      "Contraintes: francais simple, phrases courtes, pas de note morale, pas de bonne/mauvaise reponse."
-    ].join("\n");
-    const raw = await callAIInternal(prompt);
-    const parsed = JSON.parse(raw);
-    const values = Array.isArray(parsed.values) ? parsed.values.map((v) => safeText(v)).filter(Boolean).slice(0, 3) : fallback.values;
-    return {
-      values: values.length ? values : fallback.values,
-      shortTerm: safeText(parsed.shortTerm) || fallback.shortTerm,
-      longTerm: safeText(parsed.longTerm) || fallback.longTerm,
-      blindSpot: safeText(parsed.blindSpot) || fallback.blindSpot,
-      question: safeText(parsed.question) || fallback.question,
-      decisionId: decisionId || "AUTO",
-      sceneText: safeText(sceneText),
-    };
-  } catch (_e) {
-    return fallback;
-  }
+function escapeMarkup(value) {
+  const span=document.createElement('span');
+  span.textContent=safeText(value);
+  return span.innerHTML;
 }
 
 function showVoteSummaryOverlay(summary, title = "SYNTHESE DE TON CHOIX") {
@@ -3697,23 +3587,17 @@ function showVoteSummaryOverlay(summary, title = "SYNTHESE DE TON CHOIX") {
     const overlay = document.createElement("div");
     overlay.id = "vote-summary-overlay";
     overlay.style.cssText = "position:absolute; inset:0; background:rgba(4,8,14,0.93); z-index:9100; display:flex; align-items:center; justify-content:center; padding:18px; box-sizing:border-box;";
-    const values = (summary.values || []).map((v) => `<li>${safeText(v)}</li>`).join("") || "<li>Responsabilite</li>";
-    overlay.innerHTML = `
-      <div style="max-width:760px; width:100%; background:#0f1a29; border:1px solid #3d5f82; border-radius:12px; padding:18px; color:#e8f4ff; box-shadow:0 10px 32px rgba(0,0,0,0.45);">
-        <h2 style="margin:0 0 10px 0; color:#7fe6c0;">${safeText(title)}</h2>
-        <p style="margin:0 0 8px 0; color:#9ec3e6;"><b>Valeurs mobilisees</b></p>
-        <ul style="margin-top:0; margin-bottom:12px;">${values}</ul>
-        <p style="margin:6px 0;"><b>Court terme:</b> ${safeText(summary.shortTerm)}</p>
-        <p style="margin:6px 0;"><b>Long terme:</b> ${safeText(summary.longTerm)}</p>
-        <p style="margin:6px 0;"><b>Angle oublie possible:</b> ${safeText(summary.blindSpot)}</p>
-        <p style="margin:10px 0 16px 0;"><b>Question bonus:</b> ${safeText(summary.question)}</p>
-        <div style="display:flex; justify-content:flex-end;">
-          <button id="vote-summary-close" style="background:#2f8cb8; border:1px solid #4ea8d2; color:#fff; padding:8px 14px; border-radius:8px; cursor:pointer;">Continuer</button>
-        </div>
-      </div>
-    `;
-    const root = document.getElementById("game-container") || document.body;
-    root.appendChild(overlay);
+    overlay.innerHTML = `<section>
+      <small>VERDICT ENREGISTRÉ · ${escapeMarkup(summary.lens)}</small>
+      <h2>${escapeMarkup(summary.decision)}</h2>
+      <p>${escapeMarkup(summary.justification)}</p>
+      <h3>Et si tu changeais de place ?</h3>
+      <p class="challenge">${escapeMarkup(summary.question)}</p>
+      <p>${escapeMarkup(summary.response)}</p>
+      <p>La porte nord est ouverte. Tu peux aussi passer par le Conseil.</p>
+      <button id="vote-summary-close">Continuer</button>
+    </section>`;
+    document.body.appendChild(overlay);
     state.isLocked = true;
     const btn = document.getElementById("vote-summary-close");
     const close = () => {
@@ -3726,106 +3610,20 @@ function showVoteSummaryOverlay(summary, title = "SYNTHESE DE TON CHOIX") {
   });
 }
 
-function applyDecisionAndUnlock(decisionText, justificationText) {
-  const exits = Array.isArray(state.levelData?.exits) ? state.levelData.exits : [];
-  const merged = (safeText(decisionText) + " " + safeText(justificationText)).trim();
-  let decisionId = "AUTO";
-  let target = nextSceneFallback();
-  if (exits.length) {
-    const inferred = chooseExitHeuristically(merged);
-    const exit = exits.find((e) => e.id === inferred) || exits[0];
-    decisionId = exit?.id || "AUTO";
-    target = exit?.target || target;
-  }
-  const route = exits.find(e=>e.id===decisionId);
-  state.choiceHistory.push({
-    level: state.currentSceneId, decision: decisionId,
-    label: typeof route?.label === 'string' ? route.label : '',
-    context: safeText(state.levelData?.narrative?.context).slice(0,260)
+function recordVerdict(decision,justification,reason) {
+  if(state.hasVoted) return;
+  const scene=state.levelData;
+  const route=scene.exits?.find(x=>x.id===reason.route);
+  if(!scene.isTutorialLevel) state.choiceHistory.push({
+    level:state.currentSceneId, decision:route?.id||"VOTE",
+    label:[route?.description,reason.lens].filter(Boolean).join(' · '),
+    context:dossier(scene)[1],question:reason.question,
+    ...(reason.keep?{argument:decision+' — '+justification,response:reason.response}:{})
   });
-  unlockDoor(target);
-  return { decisionId, target };
+  markTutorialEvent("altar_vote");
+  unlockDoor(route?.target || nextSceneFallback());
 }
 
-async function checkDecisionMade(lastUserAction, theme, turnCount) {
-  if (turnCount < 3) return { status: "DEBATING" };
-
-  const lowerInput = safeText(lastUserAction).toLowerCase();
-  const keywords = [
-    "niveau suivant", "valid", "confirm", "choix fait", "decide", "decidee", "final",
-    "passons", "oui", "ok", "daccord", "go", "je choisis", "cest bon", "allez",
-    "refuse", "accepte", "accepter", "refuser", "je tranche", "ma decision",
-  ];
-  const hasKeyword = keywords.some((k) => lowerInput.includes(k));
-
-  if (isTutorialActive()) {
-    if (hasKeyword || turnCount >= state.sceneProgress.forceDecisionTurns - 1) {
-      return { status: "TUTORIAL_BLOCK", reply: "Tutoriel actif: valide ton vote uniquement a l'autel." };
-    }
-    return { status: "DEBATING" };
-  }
-
-  if (!allDebateNpcsTalked() && (hasKeyword || turnCount >= state.sceneProgress.forceDecisionTurns)) {
-    const missing = listUntalkedDebateNpcNames().join(", ");
-    return { status: "TALK_REQUIRED", reply: "Tu dois encore consulter: " + missing + "." };
-  }
-
-  if (sceneNeedsTerminalPuzzle() && !state.sceneProgress.terminalPuzzleSolved && (hasKeyword || turnCount >= state.sceneProgress.forceDecisionTurns)) {
-    return { status: "TASK_REQUIRED", reply: "Level 0: termine d'abord le puzzle du terminal." };
-  }
-
-  if (hasKeyword && !hasMinimalJustification(lastUserAction)) {
-    return { status: "NEED_JUSTIFICATION", reply: "Explique ton choix en une phrase complete (au moins 5 mots)." };
-  }
-
-  const scene = state.levelData || {};
-  const exits = Array.isArray(scene.exits) ? scene.exits : [];
-  const inferredExitId = chooseExitHeuristically(lastUserAction);
-
-  const transcript = state.globalHistory
-    .filter((h) => h.sceneId === state.currentSceneId)
-    .map((h) => `${h.role}: ${h.content}`)
-    .join("\n");
-
-  if (!exits.length) {
-    if (hasKeyword || turnCount >= state.sceneProgress.forceDecisionTurns) {
-      return hasMinimalJustification(lastUserAction)
-        ? { status: "DECIDED", exitId: null }
-        : { status: "NEED_JUSTIFICATION", reply: "Ajoute une justification plus precise avant de valider." };
-    }
-    return { status: "DEBATING" };
-  }
-
-  if (hasKeyword) {
-    return { status: "DECIDED", exitId: inferredExitId || exits[0].id };
-  }
-
-  if (turnCount >= state.sceneProgress.forceDecisionTurns) {
-    return hasMinimalJustification(lastUserAction)
-      ? { status: "DECIDED", exitId: inferredExitId || exits[0].id }
-      : { status: "NEED_JUSTIFICATION", reply: "Avant de trancher, formule une justification complete." };
-  }
-
-  try {
-    const exitPrompt = "POSSIBLE EXITS:\n" + exits.map((e) => `- ID: "${e.id}" -> ${e.description}`).join("\n");
-    const res = await callAIInternal([
-      "ANALYZE PLAYER INPUT.",
-      "Theme: \"" + safeText(theme) + "\"",
-      "PLAYER INPUT: \"" + safeText(lastUserAction) + "\"",
-      exitPrompt,
-      "Reply ONLY JSON:",
-      "{\"status\":\"DECIDED\",\"exitId\":\"ID\"} OR {\"status\":\"DODGE\",\"reply\":\"...\"} OR {\"status\":\"DEBATING\"}"
-    ].join("\n"));
-    const parsed = JSON.parse(res);
-    if (parsed.status === "DECIDED") {
-      const resolved = resolveExitById(parsed.exitId);
-      return { status: "DECIDED", exitId: resolved?.id || inferredExitId || exits[0].id };
-    }
-    return parsed;
-  } catch (_e) {
-    return { status: "DEBATING" };
-  }
-}
 function unlockDoor(targetSceneId) {
   state.hasVoted = true;
   state.pendingDoorTarget = targetSceneId || nextSceneFallback();
@@ -3847,6 +3645,7 @@ async function checkAutoGreeting(personaId) {
   }
   const p = state.currentPersonas[personaId] || state.personas[personaId];
   const greetingPrompt = `
+ROLE: ${p?.displayName}. ${p?.bio}. SCENE: ${state.levelData?.narrative?.context}.
 CONTEXT: The mediator just turned to you in "${safeText(state.levelData?.theme)}".
 ACTION: Introduce yourself briefly and give your first stance.
 FORMAT: French, short (max 40 words).
@@ -3892,56 +3691,13 @@ async function sendPlayerAction(text) {
   const turnCount = state.sceneProgress.userTurns;
   const activePersonas = state.currentPersonas;
 
-  const decisionCheck = await checkDecisionMade(text, state.levelData?.theme, turnCount);
-
-  if (decisionCheck.status === "DECIDED") {
-    if (!allDebateNpcsTalked()) {
-      const missing = listUntalkedDebateNpcNames().join(", ");
-      addMessage("system", "[SYSTEME] Decision bloquee: consulte encore " + missing + ".", state.currentChatTarget, true);
-      return;
-    }
-    if (sceneNeedsTerminalPuzzle() && !state.sceneProgress.terminalPuzzleSolved) {
-      addMessage("system", "[SYSTEME] Decision bloquee: puzzle terminal requis sur le level 0.", state.currentChatTarget, true);
-      return;
-    }
-    if (!hasMinimalJustification(text)) {
-      addMessage("system", "[SYSTEME] Donne une justification complete (au moins 5 mots) avant validation.", state.currentChatTarget, true);
-      return;
-    }
-
-    const applied = applyDecisionAndUnlock(text, text);
-    addMessage("system", "[SYSTEME] Choix enregistre: " + applied.decisionId + ". Porte deverrouillee.", state.currentChatTarget, true);
-    const sceneText = safeText(state.levelData?.narrative?.context || state.levelData?.theme || "");
-    const summary = await generateVoteSummary(text, text, sceneText, applied.decisionId);
-    await showVoteSummaryOverlay(summary);
+  if(state.hasVoted) {
+    addMessage("system","Ton verdict est enregistré. Rejoins la porte nord ou ouvre le Conseil.",state.currentChatTarget,true);
     return;
   }
-
-  if (decisionCheck.status === "TALK_REQUIRED" || decisionCheck.status === "TASK_REQUIRED" || decisionCheck.status === "NEED_JUSTIFICATION") {
-    if (decisionCheck.reply) addMessage("system", decisionCheck.reply, state.currentChatTarget, true);
-    return;
-  }
-  if (decisionCheck.status === "DODGE") {
-    if (decisionCheck.reply) addMessage("system", decisionCheck.reply, state.currentChatTarget, true);
-    const p = activePersonas[state.currentChatTarget];
-    const dodgePrompt = `
-CONTEXT: Player proposed a creative dodge: "${text}"
-ROLE: ${p?.displayName || "Conseiller"}
-React briefly to this unexpected approach, but keep focus on the dilemma.
-French only. Max 40 words.
-`;
-    await callBot(dodgePrompt, state.currentChatTarget, false);
-    return;
-  }
-
-  if (decisionCheck.status === "TUTORIAL_BLOCK") {
-    if (decisionCheck.reply) addMessage("system", decisionCheck.reply, state.currentChatTarget, true);
-    return;
-  }
-
   const p = activePersonas[state.currentChatTarget];
   const debatePrompt = `
-CONTEXT: Player said "${text}".
+SCENE: ${safeText(state.levelData?.narrative?.context)}
 SCENE THEME: "${safeText(state.levelData?.theme)}"
 CURRENT ROLE: ${p?.displayName || state.currentChatTarget}
 BIO: ${safeText(p?.bio)}
@@ -3953,7 +3709,7 @@ INSTRUCTIONS:
 - If player digresses, refocus once, then provide a concrete argument.
 - Add one NEW ethical angle (never repeat your previous framing).
 - Prefer assertions over questions. At most one question every 3 turns.
-- End with one actionable recommendation.
+- Address a specific point of the latest message. Distinguish assumptions from facts. Never decide for the student. Give one concrete counterexample or ask about a trade-off.
 - French language.
 FORMAT: Single compact block, max 60 words.
 `;
@@ -3962,7 +3718,7 @@ FORMAT: Single compact block, max 60 words.
   updateObjectiveInfo();
 }
 
-function openVotingTerminal(scene) {
+function openVotingTerminal(scene,fast=false) {
   if (!tutorialCanUseAltar()) {
     startDialog("TUTORIEL", TUTORIAL_STEPS[state.tutorial.step] || "Termine le tutoriel.");
     return;
@@ -3993,23 +3749,27 @@ function openVotingTerminal(scene) {
   overlay.id = "voting-terminal-overlay";
   overlay.style.cssText = "position:absolute; inset:0; background:rgba(5,10,16,0.94); z-index:9000; display:flex; align-items:center; justify-content:center; padding:18px; box-sizing:border-box;";
 
-  const ctxNarrative = safeText(scene?.narrative?.context || scene?.theme || "Aucun dilemme actif.");
-  overlay.innerHTML = '<div style="width:min(900px,96%); max-height:92%; overflow:auto; background:#101824; border:1px solid #3d5f82; border-radius:12px; padding:16px; color:#e8f4ff;">' +
-      '<h2 style="margin:0 0 10px 0; color:#7fe6c0;">TERMINAL DE VOTE ETHIQUE</h2>' +
-      '<p style="margin:0 0 12px 0; color:#9ec3e6;"><b>Dilemme:</b> ' + safeText(ctxNarrative) + '</p>' +
-      '<label for="vt-decision" style="display:block; margin:8px 0 6px 0;">1) Ta decision finale</label>' +
-      '<textarea id="vt-decision" rows="3" style="width:100%; background:#0a121d; color:#d9eeff; border:1px solid #355372; border-radius:8px; padding:8px; resize:vertical;" placeholder="Ex: Je choisis de ..."></textarea>' +
-      '<label for="vt-justification" style="display:block; margin:12px 0 6px 0;">2) Pourquoi ? (au moins 5 mots)</label>' +
-      '<textarea id="vt-justification" rows="4" style="width:100%; background:#0a121d; color:#d9eeff; border:1px solid #355372; border-radius:8px; padding:8px; resize:vertical;" placeholder="Explique ton raisonnement et les consequences que tu assumes."></textarea>' +
-      '<div id="vt-status" style="min-height:20px; margin-top:10px; color:#ffd27d;"></div>' +
-      '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">' +
-        '<button id="vt-cancel" style="background:#27384b; border:1px solid #456179; color:#e8f4ff; padding:8px 12px; border-radius:8px; cursor:pointer;">Fermer</button>' +
-        '<button id="vt-validate" style="background:#2f8cb8; border:1px solid #4ea8d2; color:#fff; padding:8px 12px; border-radius:8px; cursor:pointer;">Valider le vote</button>' +
-      '</div>' +
-    '</div>';
-
-  const root = document.getElementById("game-container") || document.body;
-  root.appendChild(overlay);
+  if(scene.isTutorialLevel){
+    recordVerdict("Entraînement","",{route:"READY"});
+    startDialog("Entraînement terminé","Passe la porte nord pour découvrir le dilemme de Kymal.");
+    return;
+  }
+  closeDialog();collapseChatPanel();
+  state.input.keys=Object.create(null);
+  overlay.innerHTML=`<section>
+    <small>CONSEIL · VERDICT SUR CET APPAREIL</small>
+    <h2>${escapeMarkup(dossier(scene)[1])}</h2>
+    <details><summary>Relire les témoignages</summary>${scene.narrative.characters.map(c=>'<p>'+escapeMarkup(c.name)+' — '+escapeMarkup(c.bio)+'</p>').join('')}</details>
+    <label for="vt-decision">1. Que décides-tu ?</label>
+    <textarea id="vt-decision" rows="2" maxlength="350"></textarea>
+    <label for="vt-justification">2. Explique pourquoi en cinq mots ou plus.</label>
+    <textarea id="vt-justification" rows="3" maxlength="800"></textarea>
+    <p role="status" id="vt-status"></p>
+    <button id="vt-cancel">Annuler</button>
+    <button id="vt-validate">${fast?"Trancher avec une charge":"Valider mon vote"}</button>
+  </section>`;
+  const reasoning=attachReasoning(overlay,scene);
+  document.body.appendChild(overlay);
   state.isLocked = true;
 
   const decisionEl = document.getElementById("vt-decision");
@@ -4024,58 +3784,18 @@ function openVotingTerminal(scene) {
   };
 
   if (cancelEl) cancelEl.addEventListener("click", closeOverlay);
-  if (decisionEl) setTimeout(() => decisionEl.focus(), 60);
-
-  if (validateEl) {
-    validateEl.addEventListener("click", async () => {
-      const decision = safeText(decisionEl?.value);
-      const justification = safeText(justifEl?.value);
-      if (!decision) {
-        if (statusEl) statusEl.textContent = "Ecris d'abord ta decision.";
-        return;
-      }
-      if (!hasMinimalJustification(justification)) {
-        if (statusEl) statusEl.textContent = "Justification trop courte: ecris au moins 5 mots.";
-        return;
-      }
-
-      validateEl.disabled = true;
-      if (statusEl) statusEl.textContent = "Analyse en cours...";
-
-      let accepted = true;
-      let reason = "";
-      try {
-        const prompt = [
-          "Tu es le Gardien d'un vote ethique scolaire.",
-          "Contexte: " + ctxNarrative,
-          "Decision: " + decision,
-          "Justification: " + justification,
-          "Accepte si la justification repond au dilemme, meme si elle est imparfaite.",
-          "Refuse seulement si hors-sujet total.",
-          "Reponds uniquement: VALIDE ou REFUSE: raison courte.",
-        ].join("\n");
-        const reply = safeText(await callAIInternal(prompt)).toUpperCase();
-        accepted = reply.includes("VALIDE") || reply.includes("ACCEPTE");
-        reason = reply;
-      } catch (_e) {
-        accepted = hasMinimalJustification(justification);
-      }
-
-      if (!accepted) {
-        if (statusEl) statusEl.textContent = "Vote refuse: " + safeText(reason).replace(/^REFUSE:?\s*/i, "");
-        validateEl.disabled = false;
-        return;
-      }
-
-      markTutorialEvent("altar_vote");
-      const applied = applyDecisionAndUnlock(decision, justification);
-      addMessage("system", "[SYSTEME] Choix enregistre: " + applied.decisionId + ". Porte deverrouillee.", state.currentChatTarget, true);
-
-      const summary = await generateVoteSummary(decision, justification, ctxNarrative, applied.decisionId);
-      closeOverlay();
-      await showVoteSummaryOverlay(summary);
-    });
-  }
+  validateEl.onclick=()=>{
+    const decision=decisionEl.value.trim(), justification=justifEl.value.trim(), reason=reasoning();
+    if(reason.requiresRoute&&!reason.route) return statusEl.textContent="Sélectionne une issue pour choisir ta route.";
+    if(!decision) return statusEl.textContent="Écris ta décision.";
+    if(!hasMinimalJustification(justification)) return statusEl.textContent="Développe ta raison en cinq mots et 24 caractères au minimum.";
+    if(!fast&&reason.response.split(/\s+/).length<3) return statusEl.textContent="Réponds à l’objection en trois mots ou plus.";
+    if(state.hasVoted||scene!==state.levelData) return closeOverlay();
+    if(fast) state.meta.fastTrackCharges--;
+    recordVerdict(decision,justification,reason);
+    closeOverlay();
+    showVoteSummaryOverlay({...reason,decision,justification});
+  };
 }
 
 function setupTouch() {
@@ -4083,27 +3803,14 @@ function setupTouch() {
   const screenButton = document.getElementById("rpg-screen");
   const pad = document.getElementById("rpg-pad");
   const journal = document.getElementById("rpg-log");
-  const historyDialog = document.getElementById("decision-log");
-  document.getElementById("open-decisions").onclick = () => {
-    reset();
-    const list = document.getElementById("decisions");
-    list.replaceChildren();
-    if (!state.choiceHistory.length) list.textContent="Ton premier choix apparaîtra ici après le débat.";
-    for(const entry of [...state.choiceHistory].reverse()){
-      const item=document.createElement("li");
-      const label=document.createElement("strong");
-      label.textContent=String(entry.level).replace(/^level_/,"Niveau ")+" · "+(entry.label || String(entry.decision).replaceAll("_"," "));
-      item.append(label);
-      const context=entry.context || state.scenario?.scenes?.[entry.level]?.narrative?.context;
-      if(context){
-        const description=document.createElement("p");
-        description.textContent=context;
-        item.append(description);
-      }
-      list.append(item);
-    }
-    state.input.keys = Object.create(null);
-    historyDialog.showModal();
+  document.getElementById("open-decisions").onclick=()=>{
+    if(minigameState.active || document.querySelector("#voting-terminal-overlay,#vote-summary-overlay")) return;
+    showCouncil({state,reset,people:getDebateNpcs(),skip:enterValley,
+      save(){updateObjectiveInfo();saveGame();},
+      choose(){openVotingTerminal(state.levelData);},
+      next(){collapseChatPanel();loadLevel(state.pendingDoorTarget);},
+      avatar(i){state.assets.playerPresetIndex=i;try{localStorage.setItem("rpg_cast",String(i));}catch{}}
+    });
   };
   journal.onclick = () => {
     const open = root.classList.toggle("show-log");
@@ -4183,6 +3890,10 @@ function setupTouch() {
 function setupInput() {
   setupTouch();
   window.addEventListener("keydown", (ev) => {
+    if (document.querySelector("#voting-terminal-overlay,#vote-summary-overlay")) {
+      if(ev.key==="Escape") document.querySelector("#vt-cancel,#vote-summary-close")?.click();
+      return;
+    }
     if (logDialog.open || (ev.code==="Space" && document.activeElement?.tagName==="BUTTON")) return;
     if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
     if (document.activeElement === uiChatInput) return;
@@ -4268,7 +3979,7 @@ function tryInteract() {
 
 const logDialog = document.getElementById("decision-log");
 function update() {
-  if(logDialog.open) return;
+  if(logDialog.open || document.querySelector("#voting-terminal-overlay,#vote-summary-overlay")) return;
   updateEntities();
   if (state.isLocked && !minigameState.active) {
     if (state.input.keys[" "]) {
@@ -4414,7 +4125,7 @@ function npcSheetIndex(entity) {
 }
 
 function drawNpcEntity(entity, camX, camY) {
-  const bob = Math.sin(Date.now() * 0.005) * 2;
+  const bob = 0;
   const dx = (entity.pixelX ?? entity.x * TILE_SIZE) - camX;
   const dy = (entity.pixelY ?? entity.y * TILE_SIZE) - camY + bob;
 
@@ -4432,15 +4143,15 @@ function drawNpcEntity(entity, camX, camY) {
     }
   }
 
-  if (!state.assets.useExternal || !state.assets.npc_sheet) {
+  if (!state.assets.npc_sheet) {
     const fallback = state.assets[entity.asset];
     if (fallback) ctx.drawImage(fallback, dx, dy, TILE_SIZE, TILE_SIZE);
     return;
   }
 
   const idx = npcSheetIndex(entity);
-  const sx = idx * 3 * SHEET_TILE;
-  const sy = 0;
+  const sx=(idx*3+walkFrame(entity,TILE_SIZE))*SHEET_TILE;
+  const sy=({left:1,right:2,up:3}[entity.dir]||0)*SHEET_TILE;
   ctx.drawImage(
     state.assets.npc_sheet,
     sx,
@@ -4493,16 +4204,16 @@ function drawPlayer(camX, camY) {
   const p = state.player;
   const drawX = p.pixelX - camX;
   const drawY = p.pixelY - camY;
-  const bob = p.isMoving ? Math.sin(Date.now() / 50) * 2 : 0;
+  const bob = 0;
 
   ctx.fillStyle = "rgba(0,0,0,0.45)";
   ctx.beginPath();
   ctx.ellipse(drawX + 20, drawY + 35, 12, 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (state.assets.useExternal && state.assets.player_sheet) {
+  if (state.assets.player_sheet) {
     const row = p.dir === "left" ? 1 : p.dir === "right" ? 2 : p.dir === "up" ? 3 : 0;
-    const frame = p.isMoving ? Math.floor(Date.now() / 160) % 3 : 0;
+    const frame = walkFrame(p,TILE_SIZE);
     const preset = state.assets.playerPresetIndex || 0;
     const sx = (preset * 3 + frame) * SHEET_TILE;
     const sy = row * SHEET_TILE;
@@ -4522,7 +4233,7 @@ function drawPlayer(camX, camY) {
     if (pAsset) ctx.drawImage(pAsset, drawX, drawY + bob, TILE_SIZE, TILE_SIZE);
   }
 
-  drawClassEquipmentOverlay(drawX, drawY, bob);
+  if(state.rpg?.classId) drawClassEquipmentOverlay(drawX, drawY, bob);
 }
 
 function drawMinimap() {
@@ -4982,12 +4693,11 @@ async function init() {
   if (typeof window.changeLanguage === 'function') window.changeLanguage(state.language);
 
   await createAssets();
-
-  if (state.assets.useExternal) {
-    console.log("DEBUG: Before showPlayerSelection");
-    await showPlayerSelection();
-    console.log("DEBUG: After showPlayerSelection");
-  }
+  state.assets.player_sheet=castSheet();
+  state.assets.npc_sheet=castSheet([1,3,9]);
+  ctx.imageSmoothingEnabled=false;
+  if(!state.assets.playerManifest) state.assets.playerManifest={presets:Array.from({length:10},(_,i)=>({label:"Avatar "+(i+1)}))};
+  try{state.assets.playerPresetIndex=clamp(parseInt(localStorage.getItem("rpg_cast"),10)||0,0,9);}catch{}
 
   for (let i = 0; i < 60; i += 1) {
     state.stars.push({

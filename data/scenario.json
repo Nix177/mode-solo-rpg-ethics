@@ -63,7 +63,7 @@
       "theme": "Sacred Forest vs Wind Energy",
       "background": "assets/bg_01.png",
       "narrative": {
-        "context": "Vous êtes Médiateur Spécial dans la vallée de Kymal. Un gisement de lithium critique a été découvert sous une forêt ancestrale sacrée. Ce lithium est spécifiquement destiné à la construction d'un immense parc d'éoliennes offshore, projet phare de la transition énergétique. Cependant, l'efficacité réelle de ces éoliennes est débattue par les experts, et leur impact écologique net est incertain. D'un autre côté, la forêt est un sanctuaire millénaire irremplaçable. Le dilemme est total : sacrifier un patrimoine sacré pour une solution écologique imparfaite, ou protéger la nature au prix d'un retard énergétique potentiel ?",
+        "context": "Vous êtes Médiateur Spécial dans la vallée de Kymal. Un gisement de lithium critique a été découvert sous une forêt ancestrale sacrée. Le promoteur veut l’utiliser dans une batterie qui stockerait l’électricité d’un parc éolien en mer. Il affirme que cette mine est indispensable, mais n’a fourni aucune comparaison avec d’autres solutions de stockage. D'un autre côté, la forêt est un sanctuaire millénaire irremplaçable. Le dilemme est total : sacrifier un patrimoine sacré pour une solution écologique imparfaite, ou protéger la nature au prix d'un retard énergétique potentiel ?",
         "visual_cues": "Brume sur les cimes des arbres centenaires à gauche. Maquettes holographiques d'éoliennes futuristes à droite, clignotant fébrilement. Ambiance lourde et silencieuse.",
         "characters": [
           {

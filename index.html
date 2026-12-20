@@ -5,16 +5,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>L'Observatoire RPG</title>
-    <link rel="stylesheet" href="style.css?v=mobile2">
+    <link rel="stylesheet" href="style.css?v=conseil1">
 </head>
 
 <body>
+    <header id="observatory">
+      <svg viewBox="0 0 120 82" width="98" aria-hidden="true">
+        <g fill="#7efbdc"><path d="M8 35h4v4H8zm18-24h3v3h-3zm73 8h4v4h-4zM78 1h3v3h-3zM47 9h2v2h-2zM6 62h5v2H6z"/>
+        <path d="M91 31h4v5h5v4h-5v5h-4v-5h-5v-4h5z"/></g>
+        <path fill="#ffcf80" d="M65 4h-9v4h-6v6h-4v12h4v5h6v4h12v-4h5v-5H61v-4h-5V11h4V7h5z"/>
+        <path fill="#357193" d="M0 79V68h14V55h6V44h6v11h7v11h10V45h6v-7h24v7h5v20h10V52h9v7h10v11h13v9z"/>
+        <path fill="#75d8d5" d="M43 46h6v-7h23v5H55v6H43zm-5 9h44v4H38z"/>
+        <path fill="#081a2b" d="M0 82v-6h19V65h17v-5h45v11h25v5h14v6z"/><path fill="#ffa963" d="M45 65h5v6h-5zm12 0h5v6h-5zm12 0h5v6h-5z"/>
+      </svg><div><strong>L’Observatoire</strong><span>Les chemins du doute</span></div>
+    </header>
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="600"></canvas>
 
         <div id="ui-layer">
             <div id="level-info">
-                <span>Level: <span id="level-id">1</span></span>
+                <span>Niveau <span id="level-id">1</span></span>
                 <span id="pause-hint">[P] Menu</span>
                 <div id="top-settings" class="hidden">
                     <select id="language-select" onchange="window.changeLanguage(this.value)">
@@ -35,7 +45,7 @@
             <div id="dialog-box" class="hidden">
                 <div id="dialog-name">Name</div>
                 <div id="dialog-text">...</div>
-                <div id="dialog-hint">[SPACE] to continue</div>
+                <div id="dialog-hint">Suite · Espace</div>
             </div>
 
             <div id="choice-overlay" class="hidden">
@@ -69,14 +79,14 @@
         </div>
     </div>
     <button id="rpg-log" aria-expanded="false" aria-controls="objective-info quest-tracker tutorial-box">Objectifs</button>
-    <button id="open-decisions">Mes choix</button>
+    <button id="open-decisions">Conseil</button>
     <dialog id="decision-log" aria-labelledby="log-heading">
-        <form method="dialog"><h2 id="log-heading">Mes choix</h2><button>Fermer</button></form>
-        <ol id="decisions"></ol>
-        <p>Quel point de vue n’as-tu pas encore pris en compte ? Ferais-tu le même choix aujourd’hui ?</p>
+        <form method="dialog"><h2 id="log-heading">Conseil</h2><button>Fermer</button></form>
+        <nav aria-label="Rubriques du conseil"></nav>
+        <div id="council-body"></div>
     </dialog>
     <button id="rpg-screen" aria-pressed="false">Plein écran</button>
-    <script type="module" src="game.js?v=mobile2"></script>
+    <script type="module" src="game.js?v=conseil1"></script>
 </body>
 
 </html>

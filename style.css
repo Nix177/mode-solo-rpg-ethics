@@ -963,3 +963,47 @@ body{height:100dvh;flex-direction:column}
 @media (orientation:landscape) and (pointer:coarse),(orientation:landscape) and (max-width:900px){
  #open-decisions{left:6px;top:55px;transform:none}
 }
+
+#decision-log,#voting-terminal-overlay section,#vote-summary-overlay section{
+ margin:auto;width:min(94vw,620px);max-height:88dvh;padding:clamp(14px,3vw,26px);overflow:auto;
+ box-sizing:border-box;overscroll-behavior:contain;color:#ebf6ff;background:linear-gradient(145deg,#122b42,#081523 60%);
+ font:16px/1.5 system-ui;border:1px solid #416480;border-radius:19px;text-align:left;overflow-wrap:anywhere
+}
+#decision-log nav,.cast{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:14px 0}
+#decision-log h2,#decision-log h3,#decision-log p,#decision-log h4{margin:8px 0 14px}
+#decision-log h3{font-size:1.32rem;line-height:1.24}
+#decision-log a,#decision-log small,#vote-summary-overlay small,#voting-terminal-overlay small{color:#79e8d6;letter-spacing:.05em}
+#decision-log details,#voting-terminal-overlay details{border-top:1px solid #345067;padding:4px 0}
+#decision-log summary,#voting-terminal-overlay summary{cursor:pointer;padding:11px 0;color:#c0e0fe;font-weight:600}
+#decision-log nav button{padding:0 4px}
+#decision-log button[aria-pressed=true],#decision-log button.primary,#vt-validate,#vote-summary-close{background:#76f0cf;color:#091928}
+#decision-log button.primary{width:100%;margin:14px 0 8px}
+#decision-log button:disabled{opacity:.55;cursor:default}
+#decision-log .cast{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
+.cast canvas{display:block;margin:auto;width:64px;image-rendering:pixelated}
+#decision-log .cast button{padding:8px}
+:is(#decision-log,#voting-terminal-overlay,#vote-summary-overlay) .challenge{border-left:3px solid #f4bb5b;padding:10px 12px;color:#ffe1aa;background:#ffcc6510}
+#voting-terminal-overlay,#vote-summary-overlay{position:fixed!important;z-index:12000!important;height:100dvh;max-height:100dvh}
+#voting-terminal-overlay h2,#vote-summary-overlay h2{font-size:1.21rem;line-height:1.32}
+#voting-terminal-overlay :is(select,textarea),#vt-cancel,#vt-validate,#vote-summary-close{
+ font:inherit;min-height:44px;max-width:100%;padding:8px;border-radius:9px;border:1px solid #5688a3;box-sizing:border-box
+}
+#voting-terminal-overlay :is(select,textarea),#vt-cancel{background:#09182b;color:#e4efff}
+#voting-terminal-overlay :is(select,textarea){width:100%;display:block;margin:9px 0 14px}
+#vt-status{color:#ffc980}
+#game-container:has(#voting-terminal-overlay,#vote-summary-overlay){transform:none!important}
+body:has(#voting-terminal-overlay,#vote-summary-overlay) :is(#rpg-pad,#open-decisions,#rpg-log,#rpg-screen){visibility:hidden}
+body{background:radial-gradient(ellipse at 50% 35%,#153550,#081624 62%,#050e1c)}
+#observatory{display:none}
+#decision-log .cast canvas{height:64px;background:transparent}
+#decision-log .cast button{min-height:106px}
+#dialog-box{border:1px solid #659eba;border-radius:13px;background:#081925f7;box-shadow:0 6px 24px #0008}
+#dialog-name{color:#8bf1d4;letter-spacing:.12em;font:700 14px system-ui;margin-bottom:8px}
+#game-container{border-radius:12px}
+#gameCanvas{border-radius:inherit}
+@media(orientation:portrait) and (min-height:680px) and (max-width:560px){
+ #observatory{display:flex;align-items:center;gap:14px;font:16px system-ui;color:#9dc6df;margin-bottom:6px}
+ #observatory strong,#observatory span{display:block}
+ #observatory strong{font-size:24px;letter-spacing:-.04em;color:#e1fffa}
+ #open-decisions{border-color:#65f0cf;color:#8bf1d4}
+}
