@@ -61,16 +61,16 @@ const MUSIC_TRACKS = [
   "tension.mp3",
   "thought.mp3",
   "uplifting.mp3",
-  "Th�me Bureaucratie (Zone Civique & Conseil).mp3",
-  "Th�me Espace (Station Orbitale).mp3",
-  "Th�me Laboratoire (Installations Technologiques).mp3",
-  "Th�me Nature (La For�t Vivri�re).mp3",
-  "Th�me Urbain (Cit� & Ports Logistiques).mp3",
-  "Th�me d'Investissement  Dialogue Profond (Le Po�te  R�flexion).mp3",
-  "Th�me de Tension (Situation de Crise  Anomalie).mp3",
-  "Th�me des Mini-jeux (Piratage  Surcharge).mp3",
-  "Situation de Choix �thique (L'Autel).mp3",
-  "th�me principal menu.mp3"
+  "Thème Bureaucratie (Zone Civique & Conseil).mp3",
+  "Thème Espace (Station Orbitale).mp3",
+  "Thème Laboratoire (Installations Technologiques).mp3",
+  "Thème Nature (La Forêt Vivrière).mp3",
+  "Thème Urbain (Cité & Ports Logistiques).mp3",
+  "Thème d'Investissement  Dialogue Profond (Le Poète  Réflexion).mp3",
+  "Thème de Tension (Situation de Crise  Anomalie).mp3",
+  "Thème des Mini-jeux (Piratage  Surcharge).mp3",
+  "Situation de Choix Éthique (L'Autel).mp3",
+  "thème principal menu.mp3"
 ];
 const MUSIC_GENERIC_FALLBACKS = ["contemplation.mp3", "thought.mp3", "tension.mp3", "uplifting.mp3", "resolution.mp3"];
 const HYBRID_SPACE_BUILDINGS = [
@@ -90,13 +90,13 @@ const HYBRID_MIXED_PROPS = [
 ];
 
 const TUTORIAL_STEPS = [
-  "Utilise ZQSD ou les Fl�ches pour te d�placer.",
+  "Déplace-toi avec les flèches à l’écran, ZQSD ou WASD.",
   "Approche un conseiller et appuie sur [E] pour discuter.",
-  "R�duis le chat avec '-' puis rouvre-le.",
+  "Réduis le chat avec '-' puis rouvre-le.",
   "Envoie un message dans le chat pour argumenter.",
-  "Utilise le terminal jaune [E] pour d�bloquer la zone.",
-  "R�cup�re un module de donn�es lumineux [E].",
-  "Rends-toi � l'autel (rouge) pour exprimer un vote. L'humanit� a besoin de tes synth�ses !",
+  "Utilise le terminal jaune [E] pour débloquer la zone.",
+  "Récupére un module de données lumineux [E].",
+  "Rends-toi à l’autel (rouge) pour exprimer un vote. L'humanité a besoin de tes synthèses !",
   "Franchis la porte ouverte pour quitter le tutoriel."
 ];
 
@@ -104,25 +104,25 @@ const TUTORIAL_STEPS = [
 const LANG = {
   fr: {
     start_game: "COMMENCER LA SIMULATION",
-    select_mediator: "CHOISISSEZ VOTRE M�DIATEUR",
+    select_mediator: "CHOISISSEZ VOTRE MÉDIATEUR",
     level: "Niveau",
     objective: "Objectif",
     interact_prompt: "[E] Interagir",
     prompt_talk: "[E] Parler",
     prompt_enter: "[E] Franchir",
     prompt_vote: "[E] Voter",
-    prompt_loot: "[E] R�cup�rer",
+    prompt_loot: "[E] Récupérer",
     prompt_read: "[E] Lire",
-    tutorial_move: "Utilisez ZQSD ou les Fl�ches pour bouger.",
+    tutorial_move: "Utilisez ZQSD ou les flèches pour bouger.",
     tutorial_interact: "Approchez un personnage et appuyez sur E pour discuter.",
-    tutorial_chat: "R�pondez aux questions pour gagner des points.",
+    tutorial_chat: "Répondez aux questions pour gagner des points.",
     tutorial_skip: "Passer le tutoriel",
     intro_title: "INTRO NIVEAU",
     intro_continue: "[ESPACE] pour continuer",
     choice_title: "FAITES VOTRE CHOIX",
     choice_waiting: "En attente...",
     game_over: "FIN DE LA SIMULATION",
-    thanks: "Merci d'avoir jou�.",
+    thanks: "Merci d'avoir joué.",
   },
   en: {
     start_game: "START SIMULATION",
@@ -148,25 +148,25 @@ const LANG = {
   },
   de: {
     start_game: "SIMULATION STARTEN",
-    select_mediator: "W�HLEN SIE IHREN VERMITTLER",
+    select_mediator: "WÄHLEN SIE IHREN VERMITTLER",
     level: "Ebene",
     objective: "Ziel",
     interact_prompt: "[E] Interagieren",
     prompt_talk: "[E] Reden",
     prompt_enter: "[E] Eintreten",
     prompt_vote: "[E] Abstimmen",
-    prompt_loot: "[E] Pl�ndern",
+    prompt_loot: "[E] Plündern",
     prompt_read: "[E] Lesen",
     tutorial_move: "Benutzen Sie WASD oder Pfeile zum Bewegen.",
-    tutorial_interact: "Gehen Sie zu einem Charakter und dr�cken Sie E.",
+    tutorial_interact: "Gehen Sie zu einem Charakter und drücken Sie E.",
     tutorial_chat: "Beantworten Sie Fragen, um Punkte zu sammeln.",
-    tutorial_skip: "Tutorial �berspringen",
-    intro_title: "LEVEL EINF�HRUNG",
+    tutorial_skip: "Tutorial überspringen",
+    intro_title: "LEVEL EINFÜHRUNG",
     intro_continue: "[LEERTASTE] zum Fortfahren",
     choice_title: "TREFFEN SIE IHRE WAHL",
     choice_waiting: "Warten...",
     game_over: "SIMULATION BEENDET",
-    thanks: "Danke f�rs Spielen.",
+    thanks: "Danke fürs Spielen.",
   }
 };
 
@@ -1055,7 +1055,7 @@ const MINIGAMES = [
   },
   {
     name: "Spam (Mash)",
-    desc: "Mart�le [ESPACE] pour remplir la jauge !",
+    desc: "Martèle [ESPACE] pour remplir la jauge !",
     init: (state) => { state.progress = 0; },
     update: (state, keys) => {
       if (state.progress > 0) state.progress -= 0.5; // Drain
@@ -1092,7 +1092,7 @@ const MINIGAMES = [
   },
   {
     name: "Sequence (Simon)",
-    desc: "M�morise et r�p�te (Haut, Bas, Gauche, Droite)",
+    desc: "Mémorise et répète (Haut, Bas, Gauche, Droite)",
     init: (state) => {
       const dirs = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
       state.sequence = Array.from({ length: 4 }, () => dirs[Math.floor(Math.random() * 4)]);
@@ -1190,7 +1190,7 @@ const MINIGAMES = [
   },
   {
     name: "Stop (Reflexe)",
-    desc: "Appuie sur [ESPACE] d�s que le rond devient VERT.",
+    desc: "Appuie sur [ESPACE] dès que le rond devient VERT.",
     init: (state) => { state.timer = 60 + Math.random() * 120; state.target = 0; },
     update: (state, keys) => {
       state.timer--;
@@ -1500,7 +1500,7 @@ const MINIGAMES = [
           state.score++;
           state.cx = Math.random() * 80 + 10;
           state.cy = Math.random() * 80 + 10;
-          state.tdx = (Math.random() < 0.5 ? 1 : -1) * (2 + state.score); // s'acc�l�re
+          state.tdx = (Math.random() < 0.5 ? 1 : -1) * (2 + state.score); // s'accélère
           state.tdy = (Math.random() < 0.5 ? 1 : -1) * (2 + state.score);
         }
       }
@@ -2763,7 +2763,7 @@ function createProceduralAssets() {
 function mergeHighFiAssets(assetsHash) {
   const sheets = state.assets.sheets || {};
 
-  // Helper: extract a 32�32 sprite from a sheet image
+  // Helper: extract a 32×32 sprite from a sheet image
   const extractSprite = (sheet, index) => {
     if (!sheet) return null;
     const c = document.createElement("canvas");
@@ -4102,7 +4102,7 @@ function setupTouch() {
       }
       list.append(item);
     }
-    state.input.keys = {};
+    state.input.keys = Object.create(null);
     historyDialog.showModal();
   };
   journal.onclick = () => {
@@ -4333,9 +4333,9 @@ function update() {
     p.isMoving = false;
     let dx = 0;
     let dy = 0;
-    if (state.input.keys.ArrowUp || state.input.keys.w) dy -= 1;
+    if (state.input.keys.ArrowUp || state.input.keys.w || state.input.keys.z) dy -= 1;
     if (state.input.keys.ArrowDown || state.input.keys.s) dy += 1;
-    if (state.input.keys.ArrowLeft || state.input.keys.a) dx -= 1;
+    if (state.input.keys.ArrowLeft || state.input.keys.a || state.input.keys.q) dx -= 1;
     if (state.input.keys.ArrowRight || state.input.keys.d) dx += 1;
 
     if (dx !== 0 || dy !== 0) {
@@ -4901,7 +4901,8 @@ function initAudioUI() {
       state.audio.music.pause();
     }
     const track = MUSIC_TRACKS[state.audio.trackIndex];
-    state.audio.music = new Audio(MUSIC_DIR + track);
+    const musicFolder = new Set(["contemplation.mp3", "cosmic.mp3", "drift.mp3", "grove.mp3", "resolution.mp3", "sunlight.mp3", "tension.mp3", "thought.mp3", "uplifting.mp3"]);
+    state.audio.music = new Audio((musicFolder.has(track) ? MUSIC_DIR : AUDIO_DIR) + track);
     state.audio.music.loop = true;
     state.audio.music.volume = volRange ? parseFloat(volRange.value) : 0.5;
     state.audio.currentTrack = track;
