@@ -886,3 +886,80 @@ body {
     color: #bfe6d7;
     text-shadow: 0 1px 0 #000;
 }
+
+/* Preserve the 800 × 600 scene. Keep both thumbs outside the play area. */
+body{height:100dvh;flex-direction:column}
+#game-container{width:min(96vw,128dvh,1600px);height:auto;aspect-ratio:4/3;flex:none}
+#rpg-pad{display:none}
+#rpg-screen,#rpg-pad button{
+    background:#112a42;color:#e4f8ff;border:1px solid #486e92;
+    border-radius:12px;min-height:44px;min-width:44px;font:600 14px system-ui;
+    touch-action:none;user-select:none;-webkit-user-select:none;
+}
+#rpg-screen{position:fixed;right:max(6px,env(safe-area-inset-right));top:max(5px,env(safe-area-inset-top));z-index:9900}
+#rpg-pad button.held,#rpg-screen[aria-pressed=true]{background:#64edca;color:#102338}
+.rpg-expanded #game-container{width:min(100vw,133.33dvh);border:none;max-height:none;max-width:none}
+@media (pointer:coarse),(max-width:900px){
+    body{gap:14px;padding:50px 0 max(8px,env(safe-area-inset-bottom));box-sizing:border-box}
+    #game-container,.rpg-expanded #game-container{width:min(96vw,calc((100dvh - 200px) * 4 / 3));border:none}
+    .rpg-expanded #game-container{width:min(100vw,calc((100dvh - 180px) * 4 / 3))}
+    #rpg-pad{display:flex;width:min(93vw,560px);justify-content:space-between;align-items:center}
+    .rpg-directions,.rpg-actions{display:grid;gap:5px}
+    .rpg-directions{grid-template-columns:repeat(3,clamp(44px,13vw,56px))}
+    .rpg-directions button{font-size:24px!important}
+    .rpg-directions button:first-child{grid-column:2}
+    .rpg-directions button:nth-child(2){grid-column:1}
+    .rpg-actions button{min-width:88px}
+    #pause-hint,#dialog-hint{display:none}
+    #dialog-box,#choice-overlay,#tutorial-box,#quest-tracker{overflow:auto;pointer-events:auto;overscroll-behavior:contain;box-sizing:border-box}
+    #dialog-box{z-index:120;bottom:4px;max-height:74%;padding:10px}
+    #dialog-text{font-size:16px;overflow:auto}
+    #chat-input{min-width:0;font-size:16px}
+    #chat-container{max-height:95%;box-sizing:border-box}
+    #player-selection-overlay,#choice-overlay{position:fixed;inset:52px 0 0;height:auto}
+    .selection-modal,.pause-panel,.start-panel{box-sizing:border-box;max-height:96%;overflow:auto;padding:12px;gap:10px}
+    .selection-modal h2{font-size:17px}
+    #presets-grid{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));padding:0;gap:6px}
+    #start-game-btn{position:sticky;bottom:0;font-size:15px;min-height:44px;padding:8px}
+}
+@media (orientation:landscape) and (pointer:coarse),(orientation:landscape) and (max-width:900px){
+    body{padding:0}
+    #game-container,.rpg-expanded #game-container{width:min(calc(100vw - 294px),128dvh)}
+    .rpg-expanded #game-container{width:min(calc(100vw - 294px),133.33dvh)}
+    #rpg-pad{position:fixed;width:auto;left:3px;right:8px;bottom:max(12px,env(safe-area-inset-bottom));pointer-events:none}
+    #rpg-pad button{pointer-events:auto}
+    .rpg-directions{grid-template-columns:repeat(3,44px);gap:3px}
+    #tutorial-box,#quest-tracker{max-width:92%}
+}
+#gameCanvas{display:block}
+#rpg-log{display:none}
+@media (pointer:coarse),(max-width:900px){
+    #rpg-log{display:block;position:fixed;top:max(5px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));z-index:9900;border:1px solid #486e92;background:#112a42;color:#e4f8ff;min-height:44px;padding:0 12px;border-radius:12px;font:600 14px system-ui}
+    #rpg-log[aria-expanded=true]{background:#64edca;color:#102338}
+    #dialog-box{z-index:1400;background:#081621}
+    #ui-layer:has(#dialog-box:not(.hidden)) #chat-minimized{display:none}
+    #chat-minimized{bottom:20px!important}
+    #ui-layer #objective-info,#ui-layer #quest-tracker,#ui-layer #tutorial-box{
+        position:fixed!important;top:54px!important;left:2vw!important;right:auto!important;
+        width:96vw;max-width:96vw;max-height:25dvh;overflow:auto;box-sizing:border-box;
+        z-index:2100;background:#0d2136!important;pointer-events:auto!important;font-size:14px
+    }
+    #ui-layer #quest-tracker{top:calc(56px + 25dvh)!important}
+    #ui-layer #tutorial-box{top:calc(58px + 50dvh)!important;max-height:calc(50dvh - 64px)}
+    html:not(.show-log) #ui-layer :is(#objective-info,#quest-tracker,#tutorial-box){display:none}
+    #level-info{font-size:13px}
+}
+
+#open-decisions,#decision-log button{border:1px solid #486e92;background:#112a42;color:#e4f8ff;min-height:44px;padding:0 10px;border-radius:12px;font:600 14px system-ui;cursor:pointer}
+#open-decisions{position:fixed;top:max(5px,env(safe-area-inset-top));left:8px;z-index:9900}
+#decision-log{width:min(86vw,540px);max-height:78dvh;overflow:auto;background:#0a1d32;color:#eaf5ff;border:1px solid #486e92;padding:16px;border-radius:16px;line-height:1.5;overflow-wrap:anywhere}
+#decision-log::backdrop{background:rgb(0 6 16 / .8)}
+#decision-log strong,#decision-log h2{color:#64edca}
+#decision-log form{display:flex;align-items:center;justify-content:space-between}
+#decisions{padding-left:22px}
+@media (pointer:coarse),(max-width:900px){
+ #open-decisions{left:50%;transform:translateX(-50%)}
+}
+@media (orientation:landscape) and (pointer:coarse),(orientation:landscape) and (max-width:900px){
+ #open-decisions{left:6px;top:55px;transform:none}
+}

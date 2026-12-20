@@ -1849,17 +1849,18 @@ function saveGame() {
     fastTrackCharges: state.meta.fastTrackCharges,
     tutorialCompleted: state.tutorial.completedLevel1,
   };
-  localStorage.setItem("rpg_save", JSON.stringify(saveData));
+  try { localStorage.setItem("rpg_save", JSON.stringify(saveData)); }
+  catch { console.warn("Sauvegarde locale indisponible"); }
   console.log("Game Saved:", state.currentSceneId);
 }
 
 function loadSavedGame() {
-  const raw = localStorage.getItem("rpg_save");
-  if (!raw) return null;
   try {
+    const raw = localStorage.getItem("rpg_save");
+    if(!raw) return null;
     const data = JSON.parse(raw);
     state.currentSceneId = data.currentSceneId;
-    state.choiceHistory = data.choiceHistory || [];
+    state.choiceHistory = Array.isArray(data.choiceHistory) ? data.choiceHistory : [];
     state.meta.intelPoints = data.intelPoints || 0;
     state.meta.fastTrackCharges = data.fastTrackCharges || 0;
     state.tutorial.completedLevel1 = !!data.tutorialCompleted;
@@ -3736,7 +3737,12 @@ function applyDecisionAndUnlock(decisionText, justificationText) {
     decisionId = exit?.id || "AUTO";
     target = exit?.target || target;
   }
-  state.choiceHistory.push({ level: state.currentSceneId, decision: decisionId });
+  const route = exits.find(e=>e.id===decisionId);
+  state.choiceHistory.push({
+    level: state.currentSceneId, decision: decisionId,
+    label: typeof route?.label === 'string' ? route.label : '',
+    context: safeText(state.levelData?.narrative?.context).slice(0,260)
+  });
   unlockDoor(target);
   return { decisionId, target };
 }
@@ -4072,8 +4078,112 @@ function openVotingTerminal(scene) {
   }
 }
 
+function setupTouch() {
+  const root = document.documentElement;
+  const screenButton = document.getElementById("rpg-screen");
+  const pad = document.getElementById("rpg-pad");
+  const journal = document.getElementById("rpg-log");
+  const historyDialog = document.getElementById("decision-log");
+  document.getElementById("open-decisions").onclick = () => {
+    reset();
+    const list = document.getElementById("decisions");
+    list.replaceChildren();
+    if (!state.choiceHistory.length) list.textContent="Ton premier choix apparaîtra ici après le débat.";
+    for(const entry of [...state.choiceHistory].reverse()){
+      const item=document.createElement("li");
+      const label=document.createElement("strong");
+      label.textContent=String(entry.level).replace(/^level_/,"Niveau ")+" · "+(entry.label || String(entry.decision).replaceAll("_"," "));
+      item.append(label);
+      const context=entry.context || state.scenario?.scenes?.[entry.level]?.narrative?.context;
+      if(context){
+        const description=document.createElement("p");
+        description.textContent=context;
+        item.append(description);
+      }
+      list.append(item);
+    }
+    state.input.keys = {};
+    historyDialog.showModal();
+  };
+  journal.onclick = () => {
+    const open = root.classList.toggle("show-log");
+    journal.setAttribute("aria-expanded", String(open));
+    journal.textContent = open ? "Fermer" : "Objectifs";
+  };
+  function displayMode(active) {
+    root.classList.toggle("rpg-expanded", active);
+    screenButton.setAttribute("aria-pressed", String(active));
+    screenButton.textContent = active ? "Réduire" : "Plein écran";
+  }
+  screenButton.onclick = async () => {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (root.classList.contains("rpg-expanded")) return displayMode(false);
+    displayMode(true);
+    // Keep the viewport-sized layout if native fullscreen is unavailable.
+    try { await root.requestFullscreen?.(); } catch {}
+  };
+  document.addEventListener("fullscreenchange", () => displayMode(!!document.fullscreenElement));
+  window.addEventListener("keydown", ev => {
+    if (ev.key === "Escape" && !document.fullscreenElement) displayMode(false);
+  });
+
+  const held = new Map();
+  const timers = new Map();
+  function release(key) {
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    state.input.keys[key] = false;
+  }
+  function press(key) {
+    clearTimeout(timers.get(key));
+    state.input.keys[key] = true;
+  }
+  function reset() {
+    for (const {key} of held.values()) release(key);
+    for (const key of timers.keys()) release(key);
+    held.clear();
+    pad.querySelectorAll(".held").forEach(b => b.classList.remove("held"));
+  }
+  function stop(ev) {
+    const current = held.get(ev.pointerId);
+    if (!current) return;
+    held.delete(ev.pointerId);
+    const {key, button, start} = current;
+    if ([...held.values()].some(item => item.key === key)) return;
+    button.classList.remove("held");
+    if (ev.type !== "pointerup") return release(key);
+    const delay = Math.max(0, 52 - (performance.now() - start));
+    timers.set(key, setTimeout(() => release(key), delay));
+  }
+  pad.querySelectorAll("button").forEach(button => {
+    const key = button.dataset.key === "Space" ? " " : button.dataset.key;
+    button.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      if (root.classList.contains("show-log")) journal.click();
+      button.setPointerCapture(ev.pointerId);
+      held.set(ev.pointerId, {key, button, start: performance.now()});
+      button.classList.add("held");
+      press(key);
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      button.addEventListener(event, stop);
+    }
+    button.addEventListener("click", ev => {
+      if (ev.detail !== 0) return;
+      press(key);
+      timers.set(key, setTimeout(() => release(key), 80));
+    });
+  });
+  window.addEventListener("blur", reset);
+  window.addEventListener("orientationchange", reset);
+  document.addEventListener("visibilitychange", reset);
+}
+
 function setupInput() {
+  setupTouch();
   window.addEventListener("keydown", (ev) => {
+    if (logDialog.open || (ev.code==="Space" && document.activeElement?.tagName==="BUTTON")) return;
     if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
     if (document.activeElement === uiChatInput) return;
     state.input.keys[ev.key] = true;
@@ -4156,7 +4266,9 @@ function tryInteract() {
   if (target?.interact) target.interact();
 }
 
+const logDialog = document.getElementById("decision-log");
 function update() {
+  if(logDialog.open) return;
   updateEntities();
   if (state.isLocked && !minigameState.active) {
     if (state.input.keys[" "]) {

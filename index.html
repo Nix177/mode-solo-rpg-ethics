@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>L'Observatoire RPG</title>
-    <link rel="stylesheet" href="style.css?v=20260309v4">
+    <link rel="stylesheet" href="style.css?v=mobile1">
 </head>
 
 <body>
@@ -56,7 +56,27 @@
             </div>
         </div>
     </div>
-    <script type="module" src="game.js?v=20260309v4"></script>
+    <div id="rpg-pad" role="group" aria-label="Commandes du jeu">
+        <div class="rpg-directions">
+            <button data-key="ArrowUp" aria-label="Haut">↑</button>
+            <button data-key="ArrowLeft" aria-label="Gauche">←</button>
+            <button data-key="ArrowDown" aria-label="Bas">↓</button>
+            <button data-key="ArrowRight" aria-label="Droite">→</button>
+        </div>
+        <div class="rpg-actions">
+            <button data-key="KeyE">Interagir</button>
+            <button data-key="Space">Suite</button>
+        </div>
+    </div>
+    <button id="rpg-log" aria-expanded="false" aria-controls="objective-info quest-tracker tutorial-box">Objectifs</button>
+    <button id="open-decisions">Mes choix</button>
+    <dialog id="decision-log" aria-labelledby="log-heading">
+        <form method="dialog"><h2 id="log-heading">Mes choix</h2><button>Fermer</button></form>
+        <ol id="decisions"></ol>
+        <p>Quel point de vue n’as-tu pas encore pris en compte ? Ferais-tu le même choix aujourd’hui ?</p>
+    </dialog>
+    <button id="rpg-screen" aria-pressed="false">Plein écran</button>
+    <script type="module" src="game.js?v=mobile1"></script>
 </body>
 
 </html>
