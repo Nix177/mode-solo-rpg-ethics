@@ -1,4 +1,4 @@
-import {archipelago,scenery} from './archipelago.js?v=isles1';
+import {archipelago,scenery} from './archipelago.js?v=art4';
 import {makeGuide,landmark} from './guide.js?v=nav2';
 let guide;
 import {showCouncil, attachReasoning, localReply, dossier} from './council.js?v=50';

@@ -1,3 +1,4 @@
+const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 // Cartographie déterministe. Une unité graphique = deux pixels à l'écran.
 // Les îles, chemins et collisions partagent la même grille.
 const districts=[
@@ -188,8 +189,44 @@ export function archipelago(level){
     }
     if(z!==gate)for(const side of [-1,1])lights.push([px+side*31,py+21]);
   }
+  // Small landmarks are baked into the map and its atlas.
+  function districtIcon(x,y,kind){
+    const red='#bd543d', teal='#256578', pale='#ffe7a2', wood='#965336';
+    if(kind==='port'){
+      box(x-8,y-26,17,26,ink);box(x-6,y-24,13,24,cream);
+      for(const i of [0,12])box(x-6,y-9-i,13,5,red);
+      box(x-10,y-31,21,7,ink);box(x-7,y-30,15,5,gold);box(x-2,y-30,4,5,'#fffcdf');
+      for(let i=0;i<8;i++)box(x-10+i,y-32-i,21-2*i,1,i<2?ink:red);
+      lights.push([x+1,y-15]);return true;
+    }
+    if(kind==='temple'||kind==='archive'){
+      box(x-17,y-4,34,5,ink);box(x-16,y-4,32,3,cream);box(x-13,y-23,27,19,teal);
+      for(let i=-12;i<=12;i+=8){box(x+i-2,y-22,5,18,pale);box(x+i-1,y-22,2,17,cream)}
+      for(let i=0;i<11;i++){const w=19-Math.round(i*1.6);box(x-w,y-22-i,2*w+1,1,i<2?ink:kind==='archive'?teal:red)}
+      gem(x,y-26,3,gold);return true;
+    }
+    if(kind==='mine'){
+      for(const a of [-11,10]){box(x+a-1,y-25,5,25,ink);box(x+a,y-24,2,23,wood)}
+      box(x-13,y-23,27,23,ink);box(x-15,y-25,31,4,wood);
+      for(const a of [-11,10]){box(x+a,y-20,2,20,wood);box(x+a,y-17,2,6,gold)}
+      gem(x,y-18,4,gold);box(x-8,y-6,16,6,wood);for(const a of [-5,5])oval(x+a,y,3,3,ink);return true;
+    }
+    if(kind==='town'){
+      box(x-14,y-22,29,22,wood);box(x-12,y-21,25,16,ink);
+      for(let i=-3;i<=3;i++){box(x+i*5-2,y-26,5,11,i%2?cream:red);oval(x+i*5,y-15,2,2,i%2?pale:'#962d35')}
+      for(const [a,b] of [[-7,gold],[0,'#8cdb65'],[7,red]])oval(x+a,y-7,4,3,b);
+      box(x-15,y-5,31,3,pale);return true;
+    }
+    if(kind==='forest'||kind==='garden'){
+      tree(x-6,y-2,kind);tree(x+6,y,kind);
+      for(const a of [-7,0,7]){oval(x+a,y-1,4,3,teal);gem(x+a,y-5,3,kind==='garden'?'#ffa6a3':gold)}
+      return true;
+    }
+    return false;
+  }
   for(const {x,y,kind,big} of props.sort((a,b)=>a.y-b.y)){
     oval(x,y,10,4,'#28394465');
+    if(big && districtIcon(x,y,kind))continue;
     if(big&&kind==='wind'){
       box(x-3,y-41,7,41,cream);box(x+1,y-41,3,41,'#b68358');rotors.push([x,y-39]);
     }else if(['ice','mine','planet'].includes(kind)){
@@ -205,17 +242,34 @@ export function archipelago(level){
     box(a-11,b,24,2,cream);box(a-9,b+2,19,3,'#924539');box(a-6,b+5,13,2,ink);box(a,b-16,1,17,ink);
     for(let j=0;j<13;j++){box(a+1,b-15+j,1+Math.floor(.7*j),1,cream);box(a-1-Math.floor(j/2),b-14+j,1+Math.floor(j/2),1,'#ef8360')}
   }
-  return {w,h,canvas,tiles,deco:[],themes:[],zones,zoneNames:zones.map(z=>z.name),points,spawnX:X,spawnY:Y,doorX:X,doorY:5,waves,lights,rotors};
+  // Give each district an identifier even where a road passes through its normal landmark.
+  const banners=[];
+  for(const z of zones){
+    const x=z.x*T+20,y=z.y*T+5;
+    box(x,y-20,2,20,ink);box(x,y-20,2,8,cream);gem(x+1,y-21,2,gold);
+    banners.push([x+2,y-19,z.dark,z.light]);
+  }
+  return {w,h,canvas,tiles,banners,deco:[],themes:[],zones,zoneNames:zones.map(z=>z.name),points,spawnX:X,spawnY:Y,doorX:X,doorY:5,waves,lights,rotors};
 }
 export function scenery(c,world,x,y,t){
   c.save();c.translate(-Math.round(x),-Math.round(y));c.scale(2,2);c.imageSmoothingEnabled=false;
   c.drawImage(world.canvas,0,0);
+  if (reducedMotion?.matches) t=0;
   for(const [a,b,off] of world.waves){
     if(a*2<x-25||a*2>x+c.canvas.width+25||b*2<y-8||b*2>y+c.canvas.height+8)continue;
     c.fillStyle='#b5ffe1';c.globalAlpha=.45+.36*Math.sin(t*1.8+off);
     c.fillRect(a+Math.round(4*Math.sin(t+off)),b,6,1);c.fillRect(a-3,b+2,3,1);
   }
   c.globalAlpha=1;
+  for(const [a,b,shade,cloth] of world.banners){
+    for(let i=0;i<15;i++){
+      const off=Math.round(Math.sin(3*t-i*.4)*i*.13);
+      const h=10-Math.floor(i/2);
+      c.fillStyle=inkForFlag(i,shade,cloth);c.fillRect(a+i,b+off,1,h);
+      c.fillStyle='#fff3af';c.fillRect(a+i,b+off,1,1);
+    }
+  }
+  function inkForFlag(i,shade,cloth){return i<3?shade:i<5?'#fff8c8':cloth}
   for(const [a,b] of world.rotors){
     c.save();c.translate(a,b);c.rotate(t*.75);
     for(let j=0;j<3;j++){c.rotate(Math.PI*2/3);c.fillStyle='#ffedc5';c.fillRect(-1,-19,3,19);c.fillStyle='#c95841';c.fillRect(-1,-20,3,5)}

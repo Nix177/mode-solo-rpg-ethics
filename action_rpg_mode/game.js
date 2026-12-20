@@ -1,3 +1,4 @@
+import {sourceWindow} from "./frame-windows.js";
 import { dossier } from "../council.js?v=50";
 import {installTouch} from "./touch.js?v=nav2";
 import {waypoint,frameWindow} from "./wayfinding.js?v=nav2";
@@ -934,7 +935,7 @@ function getBossSheetPath(levelId, action) {
 
 function getPlayerFramePath(classId, action, dir, frame) {
   const safeDir = FRAME_DIRECTION_PATH[dir] || "down";
-  const safeAction = action === "run" ? "walk" : "walk";
+  const safeAction = "walk";
   return `./assets/sprite_frames/player/${classId}/${safeAction}/${safeDir}/${String(frame).padStart(2, "0")}.png`;
 }
 
@@ -1972,17 +1973,17 @@ function paintTileBlock(world, tx, ty, tw, th, tileType, visualPaths = null) {
 function paintVillageStraightPath(world, tx, ty, length, orientation, width = 3, style = "dirt") {
   const half = Math.floor(width / 2);
   const horizontal = orientation === "h";
-  const corePath = style === "paved"
+  // A multi-tile street needs continuous paving. Banked road tiles already
+  // contain both verges, so use them only on single-tile trails.
+  const narrow = style === "paved"
     ? (horizontal ? VILLAGE_TILE_PATHS.pavedH : VILLAGE_TILE_PATHS.pavedV)
     : (horizontal ? VILLAGE_TILE_PATHS.dirtRoadH : VILLAGE_TILE_PATHS.dirtRoadV);
-  const edgePath = style === "paved"
-    ? (horizontal ? VILLAGE_TILE_PATHS.pavedH : VILLAGE_TILE_PATHS.pavedV)
-    : (horizontal ? VILLAGE_TILE_PATHS.dirtPathH : VILLAGE_TILE_PATHS.dirtPathV);
+  const wide = style === "paved" ? VILLAGE_TILE_PATHS.pavedFull : VILLAGE_TILE_PATHS.dirtPathH;
   for (let i = 0; i < length; i += 1) {
-    for (let o = -half; o <= half; o += 1) {
+    for (let o = -half; o < width - half; o += 1) {
       const px = horizontal ? tx + i : tx + o;
       const py = horizontal ? ty + o : ty + i;
-      const path = o === 0 ? corePath : edgePath;
+      const path = width === 1 ? narrow : wide;
       setTileVisual(world, px, py, "path", path);
     }
   }
@@ -1991,7 +1992,7 @@ function paintVillageStraightPath(world, tx, ty, length, orientation, width = 3,
 function paintVillagePlaza(world, tx, ty, tw, th) {
   for (let yy = ty; yy < ty + th; yy += 1) {
     for (let xx = tx; xx < tx + tw; xx += 1) {
-      const ornamental = (xx + yy) % 7 === 0;
+      const ornamental = (xx - tx === 1 || xx - tx === tw - 2) && (yy - ty === 1 || yy - ty === th - 2);
       setTileVisual(world, xx, yy, "path", ornamental ? VILLAGE_TILE_PATHS.pavedCircle : VILLAGE_TILE_PATHS.pavedFull);
     }
   }
@@ -5136,14 +5137,20 @@ function drawTiles(camX, camY) {
       const tilePath = world.tileOverrides?.[tileIndex] || getRegionTilePath(world, type, tx, ty);
       const tileImg = tilePath ? getImage(tilePath) : null;
       if (tileImg) {
-        ctx.drawImage(tileImg, px, py, TILE_SIZE + 1, TILE_SIZE + 1);
+        // Ground sheets have a dark one-pixel rim (two in the forest).
+        // Leave props, structures and custom-sized textures intact.
+        const lawn = tilePath.includes("/village/") && (type === "floor" || tilePath === VILLAGE_TILE_PATHS.dirtPathH);
+        const inset = tileImg.naturalWidth === 64 && tileImg.naturalHeight === 64 &&
+          tilePath.includes("region_assets/tiles/") ? (lawn ? 5 : tilePath.includes("/forest/") ? 2 : 1) : 0;
+        ctx.drawImage(tileImg, inset, inset, tileImg.naturalWidth - 2 * inset, tileImg.naturalHeight - 2 * inset,
+          px, py, TILE_SIZE + 1, TILE_SIZE + 1);
       } else {
         ctx.fillStyle = tileColorForType(type, palette);
         ctx.fillRect(px, py, TILE_SIZE + 1, TILE_SIZE + 1);
       }
 
       const seed = (tx * 928371 + ty * 364479 + world.levelNumber * 9176) % 17;
-      if (type === "path") {
+      if (!tileImg && type === "path") {
         ctx.fillStyle = seed % 3 === 0 ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.045)";
         ctx.fillRect(px + (seed % 5) * 5, py + ((seed * 3) % 5) * 5, 10, 5);
       } else if (type === "floorAlt") {
@@ -5154,7 +5161,7 @@ function drawTiles(camX, camY) {
       if (type === "wall") {
         ctx.strokeStyle = "rgba(255,255,255,0.08)";
         ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE, TILE_SIZE);
-      } else if ((tx + ty) % 2 === 0) {
+      } else if (!tileImg && (tx + ty) % 2 === 0) {
         ctx.strokeStyle = "rgba(255,255,255,0.018)";
         ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE, TILE_SIZE);
       }
@@ -5540,7 +5547,14 @@ function drawFromSpritesheet(path, action, dir, x, y, size, speed = 10, options 
   const offsetY = options.offsetY || 0;
 
   if (options.normalizeFrame) {
-    const bounds = getSpriteAlphaBounds(img, sx, sy, sw, sh, `${path}:${row}:${frame}:${sw}:${sh}`);
+    // All 720 validated combat poses share a 256 px cell and a foot line.
+    // Hold the origin still when the weapon, arrow or spell moves away from the body.
+    if (path.includes("/directional_combat_v3/") && sw===256 && sh===256) {
+      const cellHeight = (options.targetHeight || drawH) * 256/158;
+      return drawNormalizedSpriteFrame(img,{sx,sy,sw,sh},x,y,cellHeight, (233-158*(1-yAnchor))/256,
+        {rotation, flipX:options.flipX,offsetX,offsetY});
+    }
+    const bounds = getSpriteAlphaBounds(img, ...sourceWindow(path,row,frame,sx,sy,sw,sh), `${path}:${row}:${frame}:${sw}:${sh}`);
     return drawNormalizedSpriteFrame(img, bounds, x, y, options.targetHeight || drawH, yAnchor, {
       targetWidth: options.targetWidth,
       rotation,
@@ -5568,7 +5582,7 @@ function drawFrameSequence(pathFactory, dir, x, y, targetHeight, speed = 9, opti
   const frameNo = (seq[idx] || 0) + 1;
   let path=pathFactory(frameNo);
   let img=getImage(path);
-  if(options.phase!==undefined){
+  if(options.phase!==undefined || path.includes("/sprite_frames/bosses/")){
     // Anticipate the next poses and keep a stable frame while they arrive.
     for(const n of seq)getImage(pathFactory(n+1));
     if(!img){path=pathFactory(1);img=getImage(path);}
@@ -5576,7 +5590,7 @@ function drawFrameSequence(pathFactory, dir, x, y, targetHeight, speed = 9, opti
   if (!img) return false;
   const yAnchor = typeof options.yAnchor === "number" ? options.yAnchor : 0.88;
   if (options.normalizeFrame) {
-    const bounds = getSpriteAlphaBounds(img, ...frameWindow(path,img.width,img.height), `${path}:full`);
+    const bounds = getSpriteAlphaBounds(img, ...sourceWindow(path,0,0,...frameWindow(path,img.width,img.height)), `${path}:full`);
     return drawNormalizedSpriteFrame(img, bounds, x, y, targetHeight, yAnchor, {
       targetWidth: options.targetWidth,
       flipX: options.flipX,
