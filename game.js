@@ -1,5 +1,5 @@
 import {archipelago,scenery} from './archipelago.js?v=isles1';
-import {makeGuide,landmark} from './guide.js?v=isles1';
+import {makeGuide,landmark} from './guide.js?v=nav2';
 let guide;
 import {showCouncil, attachReasoning, localReply, dossier} from './council.js?v=50';
 import {castSheet, walkFrame} from './cast.js?v=isles1';

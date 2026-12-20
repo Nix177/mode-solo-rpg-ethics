@@ -42,12 +42,17 @@ export function installTouch(processInput, state) {
     screen.setAttribute("aria-pressed",String(active));
   }
   screen.onclick=async()=>{
-    if(document.fullscreenElement)return document.exitFullscreen();
+    if(document.fullscreenElement){try{await document.exitFullscreen();}finally{fit(false);}return;}
     if(document.body.classList.contains("focus-game"))return fit(false);
     fit(true);
     try{await document.documentElement.requestFullscreen?.();}catch{}
   };
   document.addEventListener("fullscreenchange",()=>fit(!!document.fullscreenElement));
+  addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!document.fullscreenElement&&document.body.classList.contains("focus-game")){
+      e.preventDefault();e.stopImmediatePropagation();fit(false);
+    }
+  },true);
   addEventListener("blur",reset);
   addEventListener("orientationchange",reset);
   document.addEventListener("visibilitychange",reset);
@@ -58,7 +63,7 @@ export function installTouch(processInput, state) {
       reset();last=mode;
       document.body.dataset.field=mode;
       pad.hidden=mode!=="play";
-      screen.hidden=!["start","play","pause"].includes(mode);
+      screen.hidden=false;
     }
   };
 }

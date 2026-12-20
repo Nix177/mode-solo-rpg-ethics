@@ -1,5 +1,6 @@
 import { dossier } from "../council.js?v=50";
-import {installTouch} from "./touch.js";
+import {installTouch} from "./touch.js?v=nav2";
+import {waypoint,frameWindow} from "./wayfinding.js?v=nav2";
 let syncTouch;
 
 const TILE_SIZE = 48;
@@ -5575,7 +5576,7 @@ function drawFrameSequence(pathFactory, dir, x, y, targetHeight, speed = 9, opti
   if (!img) return false;
   const yAnchor = typeof options.yAnchor === "number" ? options.yAnchor : 0.88;
   if (options.normalizeFrame) {
-    const bounds = getSpriteAlphaBounds(img, 0, 0, img.width, img.height, `${path}:full`);
+    const bounds = getSpriteAlphaBounds(img, ...frameWindow(path,img.width,img.height), `${path}:full`);
     return drawNormalizedSpriteFrame(img, bounds, x, y, targetHeight, yAnchor, {
       targetWidth: options.targetWidth,
       flipX: options.flipX,
@@ -6200,6 +6201,24 @@ function drawMiniMap() {
     miniCtx.fillText(world.regionLabel || "Region", 8, 14);
   }
 
+  const remaining = getRequiredFactionRegions().filter(id=>!getRegionProgress(id).talked);
+  const next = waypoint(world,state.quest,getSceneRegionConfig(),remaining);
+  const cue=document.getElementById("next-stop");
+  let hint="";
+  if(next){
+    const {point,label,range}=next;
+    const dx=point.x-state.player.x,dy=point.y-state.player.y;
+    const near=Math.hypot(dx,dy)<range;
+    const arrow=["→","↘","↓","↙","←","↖","↑","↗"][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
+    hint=(near?"Agir · E":arrow)+" "+label;
+    miniCtx.save();
+    miniCtx.beginPath();
+    miniCtx.arc(point.x*sx,point.y*sy,8,0,2*Math.PI);
+    miniCtx.strokeStyle="#07121f";miniCtx.lineWidth=5;miniCtx.stroke();
+    miniCtx.strokeStyle=near?"#8dffd8":"#ffe481";miniCtx.lineWidth=2.5;miniCtx.stroke();
+    miniCtx.restore();
+  }
+  if(cue.textContent!==hint)cue.textContent=hint;
   miniCtx.fillStyle = "#67f0c8";
   miniCtx.fillRect(state.player.x * sx - 2.6, state.player.y * sy - 2.6, 5.2, 5.2);
 }

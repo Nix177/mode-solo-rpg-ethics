@@ -84,6 +84,13 @@ export function makeGuide(state,{title,reset,hideChat,closeDialog,locked,tutoria
     const map=$('atlas-map'),c=map.getContext('2d');
     c.drawImage(state.world.canvas,0,0,map.width,map.height);
     c.fillStyle='#00182944';c.fillRect(0,0,map.width,map.height);
+    const trail=path(goal());
+    if(trail?.length){
+      c.beginPath();c.moveTo((player.x+.5)*10,(player.y+.5)*10);
+      for(const p of trail)c.lineTo((p.x+.5)*10,(p.y+.5)*10);
+      c.lineJoin='round';c.lineWidth=7;c.strokeStyle='#291c20';c.stroke();
+      c.lineWidth=3;c.strokeStyle='#ffd764';c.stroke();
+    }
     const dot=(p,label,color)=>{
       const x=(p.x+.5)*10,y=(p.y+.5)*10;
       c.fillStyle='#0b1c30';c.beginPath();c.arc(x,y,16,0,Math.PI*2);c.fill();
@@ -92,7 +99,7 @@ export function makeGuide(state,{title,reset,hideChat,closeDialog,locked,tutoria
     };
     const current=goal(),group=$('atlas-list');group.replaceChildren();
     $('atlas-title').textContent=title();
-    $('atlas-brief').textContent=tutorial()?'Suis les balises dorées ou rejoins directement Kymal depuis le Conseil.':state.levelData.narrative.context;
+    $('atlas-brief').textContent=tutorial()?'Le trait doré relie ton personnage à la prochaine étape. Touche un numéro ou choisis une destination pour t’y rendre.':state.levelData.narrative.context;
     const destinations=[...people(),entity('computer'),entity('altar'),entity('door'),...state.entities.filter(e=>e.type==='insight'&&!e.removed)];
     const handles=[];
     destinations.forEach((e,i)=>{
@@ -136,7 +143,7 @@ export function makeGuide(state,{title,reset,hideChat,closeDialog,locked,tutoria
     const e=target();if(!e)return;
     const route=path(e),n=route?.length;
     const text=(el,value)=>{if(el.textContent!==value)el.textContent=value};
-    const progress=tutorial()?'Initiation '+(state.tutorial.step+1)+'/6':'N° '+state.currentSceneId.slice(6)+' · '+people().filter(p=>p.talkedTo).length+'/3 témoins';
+    const progress=tutorial()?'Initiation '+(state.tutorial.step+1)+'/6':'N° '+state.currentSceneId.slice(6)+' · '+people().filter(p=>p.talkedTo).length+'/'+people().length+' témoins';
     const verb={computer:'Lire',npc:'Parler à',altar:'Voter',insight:'Recueillir',door:'Traverser'}[e.type];
     text($('quest-line'),state.chatOpen?'Témoignage · '+state.currentPersonas[state.currentChatTarget].name:progress+' · '+zone(e));
     text($('next-goal'),state.isLocked?'Lire puis continuer':state.chatOpen?'Écouter et questionner':(e.type==='npc'?'Voir '+name(e):({computer:'Lire le terminal',altar:'Rendre ton verdict',insight:'Prendre un indice',door:'Franchir la porte'})[e.type])+(n?' · '+n+' pas':''));

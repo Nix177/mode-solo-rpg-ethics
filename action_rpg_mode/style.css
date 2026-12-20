@@ -1537,3 +1537,11 @@ body:is([data-field=start],[data-field=classChange]) :is(#hud,#minimap-wrap,#xp-
 @media(prefers-reduced-motion:reduce){#tutorial-action{animation:none}}
 #tutorial-action{animation:none}
 #class-grid .class-item,.back-link{touch-action:pan-y}
+
+#minimap-wrap{height:auto;overflow:visible}
+#next-stop{display:block;text-align:center;color:#ffe490;background:#09182df5;padding:5px 2px;font:700 14px/1.2 system-ui;overflow-wrap:anywhere}
+#next-stop:empty{display:none}
+#action-screen{z-index:101}
+body:not(:is([data-field=start],[data-field=play],[data-field=pause])) #action-screen{top:auto;bottom:max(5px,env(safe-area-inset-bottom));min-height:38px}
+body:not(:is([data-field=start],[data-field=play],[data-field=pause])) :is(#tutorial-card,#quest-card,#vote-card,#merchant-card,#grimoire-card,#inventory-card){max-height:calc(100dvh - 100px)}
+@media (max-height:550px){#next-stop{font-size:12px}}
