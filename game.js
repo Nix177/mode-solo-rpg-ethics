@@ -1,5 +1,8 @@
+import {archipelago,scenery} from './archipelago.js?v=isles1';
+import {makeGuide,landmark} from './guide.js?v=isles1';
+let guide;
 import {showCouncil, attachReasoning, localReply, dossier} from './council.js?v=50';
-import {castSheet, walkFrame} from './cast.js';
+import {castSheet, walkFrame} from './cast.js?v=isles1';
 let resumeDoor=null, sceneRun=0;
 import { API_BASE } from "./assets/config.js";
 
@@ -12,7 +15,7 @@ const VIEW_W = Math.floor(canvas.width / TILE_SIZE);
 const VIEW_H = Math.floor(canvas.height / TILE_SIZE);
 const WORLD_DEFAULT_W = 56;
 const WORLD_DEFAULT_H = 42;
-const MOVE_SPEED = 3;
+const MOVE_SPEED = 5;
 const CURRENT_MODEL = "gpt-6-luna";
 const INSIGHTS_REQUIRED = 2;
 const FORCE_DECISION_TURNS = 7;
@@ -93,14 +96,12 @@ const HYBRID_MIXED_PROPS = [
 ];
 
 const TUTORIAL_STEPS = [
-  "Déplace-toi avec les flèches à l’écran, ZQSD ou WASD.",
-  "Approche un conseiller et appuie sur [E] pour discuter.",
-  "Réduis le chat avec '-' puis rouvre-le.",
-  "Envoie un message dans le chat pour argumenter.",
-  "Utilise le terminal jaune [E] pour débloquer la zone.",
-  "Récupére un module de données lumineux [E].",
-  "Rends-toi à l’autel (rouge) pour exprimer un vote. L'humanité a besoin de tes synthèses !",
-  "Franchis la porte ouverte pour quitter le tutoriel."
+  "Suis les points dorés avec les flèches ou touche Y aller.",
+  "Parle à Iris puis referme la conversation.",
+  "Consulte le terminal turquoise au Belvédère.",
+  "Ramasse un cristal lumineux pour obtenir un indice.",
+  "Entraîne-toi à voter à l’autel du Belvédère.",
+  "Franchis la porte nord pour rejoindre Kymal."
 ];
 
 // --- LOCALIZATION ---
@@ -446,35 +447,6 @@ function generateSprite(key, colorMap, flip = false) {
 }
 
 
-async function loadImage(path) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Image load failed: ${path}`));
-    img.src = path;
-  });
-}
-
-function cropTile(sheet, tileIndex, row = 0) {
-  const c = document.createElement("canvas");
-  c.width = SHEET_TILE;
-  c.height = SHEET_TILE;
-  const cctx = c.getContext("2d");
-  cctx.imageSmoothingEnabled = false;
-  cctx.drawImage(
-    sheet,
-    tileIndex * SHEET_TILE,
-    row * SHEET_TILE,
-    SHEET_TILE,
-    SHEET_TILE,
-    0,
-    0,
-    SHEET_TILE,
-    SHEET_TILE,
-  );
-  return c;
-}
-
 function inferThemeFromScene(scene) {
   const txt = safeText(scene?.theme).toLowerCase();
   if (/(forest|foret|nature|eco|riv|village|faune|flore)/.test(txt)) return "nature";
@@ -485,76 +457,6 @@ function inferThemeFromScene(scene) {
   const n = parseLevelNumber(scene?.id);
   const fallback = ["nature", "urbain", "laboratoire", "espace", "bureaucratie"];
   return Number.isNaN(n) ? "nature" : fallback[(n - 1) % fallback.length];
-}
-
-function tileIndexFromOrder(order, aliases, fallbackIdx) {
-  const ord = Array.isArray(order) ? order.map((x) => normalizeText(x)) : [];
-  for (const alias of aliases) {
-    const idx = ord.indexOf(normalizeText(alias));
-    if (idx >= 0) return idx;
-  }
-  return fallbackIdx;
-}
-
-function buildThemeTileSet(theme) {
-  const sheet = state.assets.tilesets?.[theme];
-  if (!sheet) return null;
-  const order = state.assets.tilesetsManifest?.tileOrder || DEFAULT_TILE_ORDER;
-
-  // Helper to safely get a tile or fall back to the main sheet's equivalent if index is out of bounds
-  const getTile = (aliases, fallbackIdx) => {
-    const idx = tileIndexFromOrder(order, aliases, fallbackIdx);
-    // cropTile handles out-of-bounds by returning valid canvas or null, 
-    // but we want to ensure we at least try to get *something*
-    return cropTile(sheet, idx);
-  };
-
-  return {
-    floor: getTile(["floor"], 0),
-    wall: getTile(["wall"], 1),
-    door_closed: getTile(["doorClosed", "door_closed", "doorclosed"], 2),
-    door_open: getTile(["doorOpen", "door_open", "dooropen"], 3),
-    computer: getTile(["terminal", "computer"], 4),
-    alt: getTile(["altFloor", "alt_floor", "panel", "alt"], 5),
-    liquid: getTile(["liquidOrHazard", "liquid", "hazard"], 6),
-    altar: getTile(["panel", "altar", "altFloor"], 7),
-  };
-}
-
-function rebuildThemeTiles() {
-  state.assets.themeTiles = {};
-  const themes = Object.keys(state.assets.tilesets || {});
-  themes.forEach((theme) => {
-    const set = buildThemeTileSet(theme);
-    if (set) state.assets.themeTiles[theme] = set;
-  });
-}
-
-function applyThemeAssets(theme) {
-  const t = state.assets.tilesets?.[theme] ? theme : "nature";
-  const set = state.assets.themeTiles?.[t];
-  if (!set) return;
-  state.currentTheme = t;
-  state.assets.floor = set.floor;
-  state.assets.wall = set.wall;
-  state.assets.door_closed = set.door_closed;
-  state.assets.door_open = set.door_open;
-  state.assets.computer = set.computer;
-  state.assets.alt = set.alt;
-  state.assets.liquid = set.liquid;
-  state.assets.altar = set.altar;
-
-  // Props
-  if (set.building) state.assets.building = set.building;
-  if (set.vehicle) state.assets.vehicle = set.vehicle;
-
-  // Decorations
-  if (set.decorations) state.assets.decorations = set.decorations;
-
-  // Swap NPCs to match theme
-  if (set.npc_1) state.assets["A-1"] = set.npc_1;
-  if (set.npc_2) state.assets["B-2"] = set.npc_2;
-  if (set.npc_3) state.assets["C-3"] = set.npc_3;
 }
 
 function mapPersonas(list) {
@@ -675,322 +577,6 @@ function updateCamera() {
     Math.max(0, worldPxH - canvas.height),
   );
 }
-
-function scenarioNarrativeText(scene) {
-  const n = scene?.narrative || {};
-  return [
-    safeText(scene?.theme),
-    safeText(scene?.title),
-    safeText(n.visual_cues),
-    safeText(n.context),
-    safeText(n.dilemma),
-    safeText(n.question),
-  ].join(" ");
-}
-
-function buildZonePlan(scene, mainTheme) {
-  const text = normalizeText(scenarioNarrativeText(scene));
-  const hasWind = /(eolien|eolienne|wind|turbine|mine|carrier)/.test(text);
-  const hasPort = /(port|quai|harbor|dock|mer|ocean)/.test(text);
-  const hasForest = /(foret|forest|sacre|sacree|bois|village)/.test(text);
-  const hasLab = /(lab|labo|medical|clinique|hopital|reacteur)/.test(text);
-
-  if (hasWind) {
-    return [
-      { name: "Place du village", theme: "bureaucratie", rect: [0.05, 0.08, 0.45, 0.36] },
-      { name: "Zone portuaire", theme: "urbain", rect: [0.55, 0.08, 0.95, 0.36] },
-      { name: "Foret sacree", theme: "nature", rect: [0.05, 0.48, 0.45, 0.9] },
-      { name: "Mine d'extraction", theme: "laboratoire", rect: [0.55, 0.48, 0.95, 0.9] },
-    ];
-  }
-
-  const zones = [];
-  zones.push({ name: "Zone civique", theme: mainTheme, rect: [0.08, 0.1, 0.48, 0.42] });
-  zones.push({ name: "Couloir logistique", theme: hasPort ? "urbain" : mainTheme, rect: [0.52, 0.1, 0.92, 0.42] });
-  zones.push({ name: hasForest ? "Foret vivriere" : "Reserve", theme: hasForest ? "nature" : mainTheme, rect: [0.08, 0.5, 0.48, 0.9] });
-  zones.push({ name: hasLab ? "Annexe technique" : "Zone industrielle", theme: hasLab ? "laboratoire" : "urbain", rect: [0.52, 0.5, 0.92, 0.9] });
-  return zones;
-}
-
-function applyZonesToThemeMap(themeMap, zones, width, height) {
-  zones.forEach((zone) => {
-    const x0 = Math.floor(zone.rect[0] * width);
-    const y0 = Math.floor(zone.rect[1] * height);
-    const x1 = Math.floor(zone.rect[2] * width);
-    const y1 = Math.floor(zone.rect[3] * height);
-    for (let y = y0; y <= y1; y += 1) {
-      for (let x = x0; x <= x1; x += 1) {
-        if (x >= 1 && x < width - 1 && y >= 1 && y < height - 1) themeMap[y][x] = zone.theme;
-      }
-    }
-  });
-}
-
-function buildZoneVisualProfile(zoneTheme, sceneText = "") {
-  const text = normalizeText(sceneText);
-  const maritime = /(port|quai|dock|harbor|ocean|mer|bateau)/.test(text);
-  const wilderness = /(foret|forest|village|sacre|sacree|nature)/.test(text);
-
-  const defaults = {
-    obstacleDensity: 0.12,
-    decoDensity: 0.28,
-    randomDecoChance: 0.55,
-    wallChance: 0.34,
-    computerChance: 0.23,
-    buildingChance: 0.23,
-    vehicleChance: 0.20,
-    groundChance: 0.72,
-    variants: ["detail", "detail", "detail", "liquid"],
-    intents: ["flora", "prop", "ground"],
-  };
-
-  if (zoneTheme === "nature") {
-    return {
-      ...defaults,
-      obstacleDensity: 0.08,
-      decoDensity: wilderness ? 0.42 : 0.36,
-      randomDecoChance: 0.72,
-      wallChance: 0.22,
-      computerChance: 0.12,
-      buildingChance: 0.30,
-      vehicleChance: 0.14,
-      groundChance: 0.84,
-      variants: ["flora", "flora", "flora", "ground", "liquid"],
-      intents: ["tree", "bush", "ground"],
-    };
-  }
-  if (zoneTheme === "urbain") {
-    return {
-      ...defaults,
-      obstacleDensity: 0.16,
-      decoDensity: maritime ? 0.35 : 0.30,
-      randomDecoChance: 0.66,
-      wallChance: 0.30,
-      computerChance: 0.14,
-      buildingChance: 0.28,
-      vehicleChance: 0.28,
-      groundChance: 0.64,
-      variants: ["crate", "metal", "ground", "detail", "detail"],
-      intents: maritime ? ["container", "ground", "street"] : ["street", "ground", "ground"],
-    };
-  }
-  if (zoneTheme === "laboratoire") {
-    return {
-      ...defaults,
-      obstacleDensity: 0.14,
-      decoDensity: 0.31,
-      randomDecoChance: 0.70,
-      wallChance: 0.26,
-      computerChance: 0.36,
-      buildingChance: 0.20,
-      vehicleChance: 0.18,
-      groundChance: 0.58,
-      variants: ["console", "console", "canister", "metal", "liquid"],
-      intents: ["terminal", "cable", "ground"],
-    };
-  }
-  if (zoneTheme === "espace") {
-    return {
-      ...defaults,
-      obstacleDensity: 0.14,
-      decoDensity: 0.29,
-      randomDecoChance: 0.73,
-      wallChance: 0.20,
-      computerChance: 0.24,
-      buildingChance: 0.34,
-      vehicleChance: 0.16,
-      groundChance: 0.60,
-      variants: ["antenna", "panel", "panel", "metal", "detail"],
-      intents: ["satellite", "airlock", "ground"],
-    };
-  }
-  if (zoneTheme === "bureaucratie") {
-    return {
-      ...defaults,
-      obstacleDensity: 0.10,
-      decoDensity: 0.27,
-      randomDecoChance: 0.58,
-      wallChance: 0.30,
-      computerChance: 0.18,
-      buildingChance: 0.32,
-      vehicleChance: 0.12,
-      groundChance: 0.67,
-      variants: ["banner", "desk", "detail", "ground"],
-      intents: ["banner", "street", "ground"],
-    };
-  }
-
-  return defaults;
-}
-
-function makeRandomDeco(theme, seed, variant, intent = "") {
-  return {
-    type: "random",
-    theme,
-    seed,
-    variant: safeText(variant) || "detail",
-    intent: safeText(intent) || "ground",
-  };
-}
-
-function generateWorld(scene) {
-  const w = WORLD_DEFAULT_W;
-  const h = WORLD_DEFAULT_H;
-  const tiles = createMatrix(w, h, 0);
-  const deco = createMatrix(w, h, null);
-  const theme = inferThemeFromScene(scene);
-  const themes = createMatrix(w, h, theme);
-  const zones = buildZonePlan(scene, theme);
-  applyZonesToThemeMap(themes, zones, w, h);
-  const rng = createSeededRandom(hashStringSeed(`${safeText(scene?.id)}|${theme}`));
-  const sceneText = scenarioNarrativeText(scene);
-
-  // Draw outer walls
-  for (let x = 0; x < w; x += 1) {
-    tiles[0][x] = 1;
-    tiles[h - 1][x] = 1;
-  }
-  for (let y = 0; y < h; y += 1) {
-    tiles[y][0] = 1;
-    tiles[y][w - 1] = 1;
-  }
-
-  const spawnX = Math.floor(w / 2);
-  const spawnY = Math.floor(h * 0.72);
-  const doorX = spawnX;
-  const doorY = Math.max(1, spawnY - 14);
-
-  // Clear spawn and path to door
-  clearRectInMatrix(tiles, spawnX - 8, spawnY - 7, 17, 14, 0);
-  clearRectInMatrix(tiles, doorX - 1, doorY, 3, spawnY - doorY + 2, 0);
-
-  // Helper: draw room boundaries for a zone (walls around edges)
-  const drawRoomBoundaries = (zone) => {
-    const x0 = Math.floor(zone.rect[0] * w);
-    const y0 = Math.floor(zone.rect[1] * h);
-    const x1 = Math.floor(zone.rect[2] * w);
-    const y1 = Math.floor(zone.rect[3] * h);
-
-    // Draw walls around the zone perimeter (with gaps for doors)
-    for (let x = x0; x <= x1; x += 1) {
-      if (x >= 1 && x < w - 1 && y0 >= 1 && y0 < h - 1) {
-        if (Math.abs(x - (x0 + x1) / 2) > 2) tiles[y0][x] = 1;
-      }
-      if (x >= 1 && x < w - 1 && y1 >= 1 && y1 < h - 1) {
-        if (Math.abs(x - (x0 + x1) / 2) > 2) tiles[y1][x] = 1;
-      }
-    }
-    for (let y = y0; y <= y1; y += 1) {
-      if (y >= 1 && y < h - 1 && x0 >= 1 && x0 < w - 1) {
-        if (Math.abs(y - (y0 + y1) / 2) > 2) tiles[y][x0] = 1;
-      }
-      if (y >= 1 && y < h - 1 && x1 >= 1 && x1 < w - 1) {
-        if (Math.abs(y - (y0 + y1) / 2) > 2) tiles[y][x1] = 1;
-      }
-    }
-  };
-  zones.forEach(drawRoomBoundaries);
-
-  // Clear spawn area and main path again (after zone walls)
-  clearRectInMatrix(tiles, spawnX - 6, spawnY - 5, 13, 10, 0);
-  clearRectInMatrix(tiles, doorX - 2, doorY, 5, spawnY - doorY + 2, 0);
-
-  // Add thematic obstacles and richer decor inside zones
-  zones.forEach((zone) => {
-    const x0 = Math.floor(zone.rect[0] * w) + 1;
-    const y0 = Math.floor(zone.rect[1] * h) + 1;
-    const x1 = Math.floor(zone.rect[2] * w) - 1;
-    const y1 = Math.floor(zone.rect[3] * h) - 1;
-    const zoneW = x1 - x0;
-    const zoneH = y1 - y0;
-    if (zoneW <= 0 || zoneH <= 0) return;
-
-    const profile = buildZoneVisualProfile(zone.theme, sceneText);
-
-    const nearbyDecoCount = (tx, ty, radius = 2, matcher = null) => {
-      let count = 0;
-      for (let yy = Math.max(y0, ty - radius); yy <= Math.min(y1, ty + radius); yy += 1) {
-        for (let xx = Math.max(x0, tx - radius); xx <= Math.min(x1, tx + radius); xx += 1) {
-          if (xx === tx && yy === ty) continue;
-          const v = deco[yy]?.[xx];
-          if (!v) continue;
-          if (!matcher || matcher(v)) count += 1;
-        }
-      }
-      return count;
-    };
-
-    const obstacleCount = Math.floor(zoneW * zoneH * profile.obstacleDensity);
-    for (let i = 0; i < obstacleCount; i += 1) {
-      const ox = randomInt(rng, x0, x1);
-      const oy = randomInt(rng, y0, y1);
-      if (Math.abs(ox - spawnX) < 6 && Math.abs(oy - spawnY) < 5) continue;
-      if (Math.abs(ox - doorX) < 3 && oy <= spawnY && oy >= doorY - 1) continue;
-      if (tiles[oy][ox] === 1 || deco[oy][ox]) continue;
-
-      const r = rng();
-      let obstacleKind = "wall";
-      if (r < profile.wallChance) obstacleKind = "wall";
-      else if (r < profile.wallChance + profile.computerChance) obstacleKind = "computer";
-      else if (r < profile.wallChance + profile.computerChance + profile.buildingChance) obstacleKind = "building";
-      else obstacleKind = "vehicle";
-
-      if (obstacleKind === "vehicle" && nearbyDecoCount(ox, oy, 3, (v) => v === "vehicle") >= 1) continue;
-      if (obstacleKind === "building" && nearbyDecoCount(ox, oy, 3, (v) => v === "building") >= 1) continue;
-      if (obstacleKind !== "wall" && nearbyDecoCount(ox, oy, 2) >= 4) continue;
-
-      if (obstacleKind === "wall") {
-        tiles[oy][ox] = 1;
-      } else {
-        deco[oy][ox] = obstacleKind;
-        tiles[oy][ox] = 1;
-      }
-    }
-
-    const decoCount = Math.floor(zoneW * zoneH * profile.decoDensity);
-    for (let i = 0; i < decoCount; i += 1) {
-      const dx = randomInt(rng, x0, x1);
-      const dy = randomInt(rng, y0, y1);
-      if (tiles[dy][dx] === 1 || deco[dy][dx]) continue;
-      if (Math.abs(dx - spawnX) < 5 && Math.abs(dy - spawnY) < 4) continue;
-      if (nearbyDecoCount(dx, dy, 2) >= 5) continue;
-
-      if (rng() < profile.randomDecoChance) {
-        const variant = profile.variants[Math.floor(rng() * profile.variants.length)] || "detail";
-        const intent = profile.intents[Math.floor(rng() * profile.intents.length)] || "ground";
-        deco[dy][dx] = makeRandomDeco(zone.theme, rng(), variant, intent);
-      } else {
-        deco[dy][dx] = rng() < profile.groundChance ? "alt" : "liquid";
-      }
-    }
-  });
-
-  // Add scattered decoration outside zones
-  const scatterCount = 150;
-  for (let i = 0; i < scatterCount; i += 1) {
-    const x = randomInt(rng, 2, w - 3);
-    const y = randomInt(rng, 2, h - 3);
-    if (tiles[y][x] === 1 || deco[y][x]) continue;
-    if (Math.abs(x - spawnX) < 5 && Math.abs(y - spawnY) < 4) continue;
-    let localDense = 0;
-    for (let yy = Math.max(2, y - 2); yy <= Math.min(h - 3, y + 2); yy += 1) {
-      for (let xx = Math.max(2, x - 2); xx <= Math.min(w - 3, x + 2); xx += 1) {
-        if (xx === x && yy === y) continue;
-        if (deco[yy]?.[xx]) localDense += 1;
-      }
-    }
-    if (localDense >= 6) continue;
-    const cellTheme = themes[y]?.[x] || theme;
-    if (rng() < 0.52) {
-      deco[y][x] = makeRandomDeco(cellTheme, rng(), "detail", "ground");
-    } else {
-      deco[y][x] = rng() < 0.75 ? "alt" : "liquid";
-    }
-  }
-
-  return { w, h, tiles, deco, themes, zoneNames: zones.map((z) => z.name), zones, spawnX, spawnY, doorX, doorY };
-}
-
 
 function getAdjacentInteractable() {
   const p = state.player;
@@ -1682,8 +1268,11 @@ function startNpcChat(personaId) {
   markTutorialEvent("npc_interact");
   setChatTarget(personaId);
   openChatPanel();
-  if (uiChatInput) uiChatInput.focus();
-  checkAutoGreeting(personaId);
+  if(!matchMedia("(pointer:coarse)").matches)uiChatInput?.focus();
+  const p=state.currentPersonas[personaId];
+  if(p?.bio&&!ensureSession(personaId).some(m=>m.role==="assistant"&&m.content===p.bio)){
+    addMessage("assistant",p.bio,personaId,true);
+  }else checkAutoGreeting(personaId);
 }
 
 function buildMiniGameBrief(type, options = {}) {
@@ -1801,19 +1390,17 @@ function interactionLabel(entity) {
   return getText("interact_prompt");
 }
 
-function resolveAvatarUrl(raw) {
-  const value = safeText(raw);
-  if (!value) return "./assets/avatar_architecte.png";
-  if (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:")) return value;
-  if (value.startsWith("../") || value.startsWith("./")) return value;
-  if (value.startsWith("assets/")) return `./${value}`;
-  return `./assets/${value}`;
-}
-
-function setChatAvatar(url) {
-  const safe = resolveAvatarUrl(url);
-  if (uiChatAvatar) uiChatAvatar.src = safe;
-  if (uiChatMiniAvatar) uiChatMiniAvatar.src = safe;
+function setChatAvatar() {
+  // Même portrait dans la discussion et sur la carte, même sans réseau.
+  if(!state.assets.npc_sheet)return;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=32;
+  const c=tile.getContext('2d');
+  c.imageSmoothingEnabled=false;
+  const idx=npcSheetIndex({personaId:state.currentChatTarget});
+  c.drawImage(state.assets.npc_sheet,idx*96+4,0,24,24,0,0,32,32);
+  const url=tile.toDataURL();
+  for(const img of [uiChatAvatar,uiChatMiniAvatar])if(img)img.src=url;
 }
 
 function openChatPanel() {
@@ -1904,7 +1491,7 @@ function buildTutorialPersonas() {
     displayName: "Iris Kade (Guide de simulation)",
     name: "Iris Kade",
     role: "Guide",
-    bio: "Te forme aux commandes et a la boucle exploration -> argumentation -> decision.",
+    bio: "Bienvenue ! Tu peux questionner les témoins avant de te décider. Pour cet essai, ferme la conversation, puis suis le chemin vers le terminal.",
     avatar: "avatar_sibyl.png",
   };
   const tactician = {
@@ -1913,7 +1500,7 @@ function buildTutorialPersonas() {
     displayName: "Noor Halim (Operateur tactique)",
     name: "Noor Halim",
     role: "Operateur",
-    bio: "Explique les modules concrets: minimap, charges de synthese, progression de porte.",
+    bio: "La carte indique les étapes et les indices du dossier. Touche une destination pour y aller.",
     avatar: "avatar_neo_hacktivist.png",
   };
   ensureSession(mentor.id);
@@ -1935,17 +1522,17 @@ function ensureChatUI() {
     container.innerHTML = `
       <div id="chat-header">
         <div id="chat-target-wrap">
-          <img id="chat-target-avatar" src="../assets/avatar_architecte.png" alt="avatar">
+          <img id="chat-target-avatar" alt="">
           <div id="chat-target-meta">
             <div id="chat-target">Conseiller</div>
-            <div id="chat-target-sub">E dans le champ = texte normal</div>
+            <div id="chat-target-sub">Témoignage</div>
           </div>
         </div>
-        <button id="chat-collapse" type="button" title="Reduire le chat">-</button>
+        <button id="chat-collapse" type="button" title="Fermer la conversation">Fermer</button>
       </div>
       <div id="chat-log"></div>
       <div id="chat-input-row">
-        <input type="text" id="chat-input" placeholder="Explique ta decision..." autocomplete="off">
+        <input type="text" id="chat-input" placeholder="Pose une question…" autocomplete="off">
         <button id="chat-send" type="button">Envoyer</button>
       </div>
       <div id="chat-hint">Enter = envoyer | E (hors chat) = interagir</div>
@@ -1958,7 +1545,7 @@ function ensureChatUI() {
     mini.className = "hidden";
     mini.type = "button";
     mini.title = "Ouvrir le chat";
-    mini.innerHTML = `<img id="chat-mini-avatar" src="../assets/avatar_architecte.png" alt="avatar">`;
+    mini.innerHTML = `<img id="chat-mini-avatar" alt="">`;
     document.getElementById("game-container").appendChild(mini);
     uiChatMinimized = mini;
   }
@@ -2064,11 +1651,11 @@ function isTutorialActive() {
 }
 
 function tutorialCanUseAltar() {
-  return !isTutorialActive() || state.tutorial.step >= 6;
+  return !isTutorialActive() || state.tutorial.step >= 4;
 }
 
 function tutorialCanUseDoor() {
-  return !isTutorialActive() || state.tutorial.step >= 7;
+  return !isTutorialActive() || state.tutorial.step >= 5;
 }
 
 function resetTutorialFlags() {
@@ -2112,12 +1699,10 @@ function tutorialRequirementMet(step) {
   const t = state.tutorial;
   if (step === 0) return t.movedTiles >= 4;
   if (step === 1) return t.flags.npcInteracted;
-  if (step === 2) return t.flags.chatCollapsed && t.flags.chatReopenedAfterCollapse;
-  if (step === 3) return t.flags.chatSent;
-  if (step === 4) return t.flags.terminalUsed;
-  if (step === 5) return t.flags.insightUsed;
-  if (step === 6) return t.flags.altarVoted;
-  if (step === 7) return t.flags.doorUsed;
+  if (step === 2) return t.flags.terminalUsed;
+  if (step === 3) return t.flags.insightUsed;
+  if (step === 4) return t.flags.altarVoted;
+  if (step === 5) return t.flags.doorUsed;
   return false;
 }
 
@@ -2181,10 +1766,7 @@ function markTutorialEvent(eventName) {
 function grantInsightReward() {
   state.meta.intelPoints += 1;
   const rewards = [];
-  if (!state.meta.modules.minimap) {
-    state.meta.modules.minimap = true;
-    rewards.push("Mini-carte debloquee");
-  } else {
+  {
     state.meta.fastTrackCharges += 1;
     rewards.push(`/trancher +1 (total ${state.meta.fastTrackCharges})`);
   }
@@ -2258,7 +1840,7 @@ function setChatTarget(personaId) {
   const persona = state.currentPersonas[personaId] || state.personas[personaId];
   uiChatTarget.textContent = persona?.displayName || persona?.name || personaId || "Conseiller";
   uiChatHint.textContent = "Enter = envoyer | E (hors chat) = interagir";
-  setChatAvatar(persona?.avatar);
+  setChatAvatar();
   restoreChatHistory(personaId);
 }
 
@@ -2295,687 +1877,6 @@ function addMessage(role, text, personaId, save = true) {
     const visualRole = role === "assistant" ? "bot" : role;
     renderChatLine(visualRole, text);
   }
-}
-
-// --- Advanced Procedural Assets ---
-
-function drawPixelPattern(ctx, pattern, colors) {
-  const size = 32;
-  const pixel = size / 8; // 8x8 grid for textures
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      const char = pattern[y][x];
-      if (char !== " " && colors[char]) {
-        ctx.fillStyle = colors[char];
-        ctx.fillRect(x * pixel, y * pixel, pixel, pixel);
-      }
-    }
-  }
-}
-
-// Helper to recolor an existing sprite/canvas with a new palette
-function recolorSprite(sourceCanvas, paletteMapping) {
-  const c = document.createElement("canvas");
-  c.width = sourceCanvas.width;
-  c.height = sourceCanvas.height;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(sourceCanvas, 0, 0);
-
-  const imageData = ctx.getImageData(0, 0, c.width, c.height);
-  const data = imageData.data;
-
-  // Create lookup for performance if palette is simple k->v
-  // But here we might be strictly mapping hex colors. 
-  // Ideally, `paletteMapping` is { "#oldHex": "#newHex" }.
-  // For pixel art, exact match is usually fine.
-
-  const hexMap = {};
-  Object.keys(paletteMapping).forEach(k => {
-    hexMap[k.toLowerCase()] = paletteMapping[k];
-  });
-
-  const rgbToHex = (r, g, b) => {
-    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toLowerCase();
-  };
-
-  const hexToRgb = (hex) => {
-    const bigint = parseInt(hex.replace("#", ""), 16);
-    return [(bigint >> 16) & 255, (bigint >> 8) & 255, bigint & 255];
-  };
-
-  // Pre-calculate RGB mappings
-  const rbgMap = {};
-  Object.keys(hexMap).forEach(oldHex => {
-    rbgMap[oldHex] = hexToRgb(hexMap[oldHex]);
-  });
-
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue; // Transparent
-    const currentHex = rgbToHex(data[i], data[i + 1], data[i + 2]);
-    if (rbgMap[currentHex]) {
-      const [r, g, b] = rbgMap[currentHex];
-      data[i] = r;
-      data[i + 1] = g;
-      data[i + 2] = b;
-    }
-  }
-
-  return c;
-}
-
-
-function generateTexture(type, palette) {
-  const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 32;
-  const ctx = c.getContext("2d");
-
-  // Fill base background
-  ctx.fillStyle = palette.base || "#000";
-  ctx.fillRect(0, 0, 32, 32);
-
-  if (type === "grass") {
-    // Advanced Grass: layered noise + tufts
-    for (let i = 0; i < 64; i++) {
-      ctx.fillStyle = Math.random() < 0.5 ? palette.light : palette.shadow;
-      const x = Math.random() * 32;
-      const y = Math.random() * 32;
-      ctx.fillRect(x, y, 2, 2);
-    }
-    // Grass tufts
-    ctx.strokeStyle = palette.light;
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 8; i++) {
-      const x = Math.random() * 28 + 2;
-      const y = Math.random() * 28 + 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y); ctx.lineTo(x - 2, y - 3);
-      ctx.moveTo(x, y); ctx.lineTo(x + 2, y - 3);
-      ctx.stroke();
-    }
-  } else if (type === "bricks") {
-    // Detailed Brick pattern with depth
-    ctx.fillStyle = palette.mortar || "#333";
-    for (let y = 0; y < 32; y += 8) ctx.fillRect(0, y, 32, 1);
-    for (let y = 0; y < 32; y += 8) {
-      let offset = (y / 8) % 2 === 0 ? 0 : 4;
-      for (let x = offset; x < 32; x += 8) ctx.fillRect(x, y, 1, 8);
-    }
-    // Pixel shading on bricks
-    ctx.fillStyle = "rgba(0,0,0,0.2)";
-    for (let y = 0; y < 32; y += 8) {
-      let offset = (y / 8) % 2 === 0 ? 0 : 4;
-      for (let x = offset; x < 32; x += 8) {
-        ctx.fillRect(x + 1, y + 7, 7, 1); // Bottom shadow
-        ctx.fillRect(x + 7, y + 1, 1, 7); // Right shadow
-      }
-    }
-  } else if (type === "metal") {
-    // Brushed metal with rivets
-    ctx.strokeStyle = palette.highlight || "rgba(255,255,255,0.1)";
-    for (let i = 0; i < 10; i++) {
-      const y = Math.random() * 32;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(32, y + Math.random() * 2); ctx.stroke();
-    }
-
-    // Panel lines
-    ctx.strokeStyle = "rgba(0,0,0,0.3)";
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(32, 0); ctx.lineTo(32, 32); ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.1)";
-    ctx.fillRect(1, 1, 30, 1); ctx.fillRect(1, 1, 1, 30);
-
-    // Rivets
-    ctx.fillStyle = palette.shadow || "#000";
-    ctx.beginPath();
-    ctx.arc(3, 3, 1, 0, Math.PI * 2);
-    ctx.arc(29, 3, 1, 0, Math.PI * 2);
-    ctx.arc(3, 29, 1, 0, Math.PI * 2);
-    ctx.arc(29, 29, 1, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (type === "hazard") {
-    // Clean hazard stripes
-    ctx.fillStyle = palette.stripes || "#000";
-    ctx.beginPath();
-    for (let i = -32; i < 32; i += 8) {
-      ctx.moveTo(i, 0); ctx.lineTo(i + 4, 0); ctx.lineTo(i + 36, 32); ctx.lineTo(i + 32, 32);
-    }
-    ctx.fill();
-    // Gloss
-    ctx.fillStyle = "rgba(255,255,255,0.1)";
-    ctx.fillRect(0, 0, 32, 4);
-  } else if (type === "carpet") {
-    // Rich carpet pattern
-    ctx.fillStyle = palette.pattern || "rgba(0,0,0,0.1)";
-    for (let y = 0; y < 32; y += 2) {
-      for (let x = 0; x < 32; x += 2) {
-        if ((x + y) % 4 === 0) ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    // Border
-    ctx.strokeStyle = "rgba(0,0,0,0.2)";
-    ctx.strokeRect(0, 0, 32, 32);
-  } else if (type === "tiles") {
-    // Clean lab/hospital tiles
-    ctx.fillStyle = palette.grout || "#ccc";
-    ctx.fillRect(15, 0, 1, 32);
-    ctx.fillRect(0, 15, 32, 1);
-    ctx.fillStyle = "rgba(255,255,255,0.4)";
-    ctx.fillRect(2, 2, 10, 2); ctx.fillRect(18, 18, 10, 2);
-  } else if (type === "noise") {
-    // Generic noise fallback
-    for (let i = 0; i < 32; i++) {
-      ctx.fillStyle = Math.random() < 0.5 ? palette.light : palette.shadow;
-      ctx.fillRect(Math.random() * 32, Math.random() * 32, 2, 2);
-    }
-  }
-
-  return c;
-}
-
-
-function drawDetail(ctx, type, theme) {
-  const p = theme === "nature" ? { main: "#2e7d32", sec: "#5d4037" } :
-    theme === "urbain" ? { main: "#546e7a", sec: "#263238" } :
-      theme === "laboratoire" ? { main: "#00acc1", sec: "#eceff1" } :
-        theme === "espace" ? { main: "#ff6f00", sec: "#212121" } :
-          { main: "#8d6e63", sec: "#d7ccc8" };
-
-  // Draw based on type...
-  if (type === "tree" || type === "column") {
-    ctx.fillStyle = p.sec;
-    ctx.fillRect(10, 20, 12, 12); // Trunk/Base
-    ctx.fillStyle = p.main;
-    ctx.beginPath(); ctx.arc(16, 16, 12, 0, Math.PI * 2); ctx.fill(); // Top
-    // Highlight
-    ctx.fillStyle = "rgba(255,255,255,0.2)";
-    ctx.beginPath(); ctx.arc(12, 12, 4, 0, Math.PI * 2); ctx.fill();
-  } else if (type === "computer") {
-    ctx.fillStyle = p.sec;
-    ctx.fillRect(4, 12, 24, 18); // Desk
-    ctx.fillStyle = "#111";
-    ctx.fillRect(8, 6, 16, 12); // Monitor
-    ctx.fillStyle = "#0f0";
-    ctx.font = "8px monospace";
-    ctx.fillText(">_", 9, 14);
-  }
-}
-
-function drawBuilding(theme) {
-  const c = document.createElement("canvas");
-  c.width = 40; c.height = 40;
-  const ctx = c.getContext("2d");
-
-  // Base Facade
-  const isUrban = theme === "urbain";
-  const isSpace = theme === "espace";
-  const isNature = theme === "nature";
-
-  if (isNature) {
-    ctx.fillStyle = "#3e2723"; // Wood
-    ctx.fillRect(4, 4, 32, 36);
-    ctx.fillStyle = "#5d4037";
-    ctx.fillRect(8, 8, 24, 32);
-    // Roof
-    ctx.fillStyle = "#1b5e20"; // Mossy roof
-    ctx.beginPath();
-    ctx.moveTo(20, 0); ctx.lineTo(0, 16); ctx.lineTo(40, 16); ctx.fill();
-    // Door
-    ctx.fillStyle = "#263238";
-    ctx.fillRect(16, 26, 8, 14);
-  } else {
-    ctx.fillStyle = isUrban ? "#607d8b" : isSpace ? "#37474f" : "#5d4037";
-    ctx.fillRect(2, 6, 36, 34);
-
-    // Roof
-    ctx.fillStyle = isUrban ? "#37474f" : isSpace ? "#263238" : "#3e2723";
-    ctx.fillRect(0, 0, 40, 8);
-
-    // Window
-    ctx.fillStyle = isSpace ? "#00e5ff" : "#fff59d";
-    ctx.fillRect(8, 14, 8, 10);
-    ctx.fillRect(24, 14, 8, 10);
-
-    // Door
-    ctx.fillStyle = "#212121";
-    ctx.fillRect(16, 28, 8, 12);
-  }
-
-  return c;
-}
-
-
-function drawVehicle(theme) {
-  const c = document.createElement("canvas");
-  c.width = 32; c.height = 32;
-  const ctx = c.getContext("2d");
-
-  // Shadow
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
-  ctx.beginPath(); ctx.ellipse(16, 28, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
-
-  const isNature = theme === "nature";
-  const isSpace = theme === "espace";
-  const isLab = theme === "laboratoire";
-
-  if (isNature) {
-    // Wooden Cart
-    ctx.fillStyle = "#5d4037";
-    ctx.fillRect(4, 12, 24, 12);
-    // Wheels
-    ctx.fillStyle = "#3e2723";
-    ctx.beginPath(); ctx.arc(8, 24, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(24, 24, 4, 0, Math.PI * 2); ctx.fill();
-  } else if (isSpace || isLab) {
-    // Rover / Bot
-    ctx.fillStyle = isSpace ? "#ff6f00" : "#eceff1";
-    ctx.beginPath();
-    ctx.moveTo(4, 24); ctx.lineTo(16, 8); ctx.lineTo(28, 24); ctx.fill();
-    // Eye
-    ctx.fillStyle = "#00e5ff";
-    ctx.fillRect(14, 14, 4, 2);
-  } else {
-    // Car (Urban/Bureau)
-    ctx.fillStyle = theme === "urbain" ? "#c62828" : "#1a237e";
-    ctx.fillRect(4, 16, 24, 8); // Body
-    ctx.fillRect(8, 10, 16, 6); // Top
-    // Windows
-    ctx.fillStyle = "#81d4fa";
-    ctx.fillRect(9, 11, 6, 4); ctx.fillRect(17, 11, 6, 4);
-    // Wheels
-    ctx.fillStyle = "#111";
-    ctx.fillRect(6, 22, 4, 4); ctx.fillRect(22, 22, 4, 4);
-  }
-
-  return c;
-}
-
-
-
-function createProceduralAssets() {
-  const pPal = { "1": "#e74c3c", "2": "#f1948a", "3": "#ffffff", "4": "#7b241c" };
-  // Keep original players/NPCs for now
-  state.assets.player_down = generateSprite("player", pPal);
-  state.assets.player_up = generateSprite("player_up", pPal);
-  state.assets.player_left = generateSprite("player_side", pPal);
-  state.assets.player_right = generateSprite("player_side", pPal, true);
-
-  state.assets["A-1"] = generateSprite("npc", { "1": "#154360", "2": "#2980b9", "3": "#00ffff", "4": "#1a5276" });
-  state.assets["B-2"] = generateSprite("npc", { "1": "#145a32", "2": "#27ae60", "3": "#f1c40f", "4": "#1e8449" });
-  state.assets["C-3"] = generateSprite("npc", { "1": "#6e2c00", "2": "#d35400", "3": "#111111", "4": "#a04000" });
-
-  state.assets.themeTiles = {};
-
-  // Helper to generate a full theme set
-  const makeTheme = (themeName) => {
-    const isNature = themeName === "nature";
-    const isUrban = themeName === "urbain";
-    const isLab = themeName === "laboratoire";
-    const isSpace = themeName === "espace";
-
-    // Palettes
-    const floorPal = isNature ? { base: "#2e7d32", light: "#66bb6a", shadow: "#1b5e20" } :
-      isUrban ? { base: "#455a64", mortar: "#37474f" } :
-        isLab ? { base: "#eceff1", grout: "#b0bec5" } :
-          isSpace ? { base: "#263238", highlight: "#37474f", shadow: "#102027" } :
-            { base: "#5d4037", pattern: "#795548" }; // Bureau
-
-    const wallPal = isNature ? { base: "#4e342e", mortar: "#3e2723" } :
-      isUrban ? { base: "#a1887f", mortar: "#5d4037" } :
-        isLab ? { base: "#b0bec5", highlight: "#fff", shadow: "#78909c" } :
-          isSpace ? { base: "#3e2723", highlight: "#ff6f00", shadow: "#1b0000" } :
-            { base: "#d7ccc8", grout: "#a1887f" };
-
-    // Texture Types
-    const floorType = isNature ? "grass" : isLab ? "tiles" : isSpace || isUrban ? "metal" : "carpet";
-    const wallType = isNature || isUrban ? "bricks" : "metal";
-
-    // Objects
-    const computer = generateSprite("computer", isNature ? { "1": "#5d4037", "2": "#795548", "3": "#a5d6a7" } :
-      isLab ? { "1": "#eceff1", "2": "#ffffff", "3": "#00bcd4" } :
-        { "1": "#263238", "2": "#37474f", "3": "#ffca28" });
-
-    // Helper to extract sprite from sheet
-    const extractSprite = (sheet, index) => {
-      if (!sheet) return null;
-      const c = document.createElement("canvas");
-      c.width = 32; c.height = 32;
-      const ctx = c.getContext("2d");
-      // Assume 32x32 grid, sheet width determines cols
-      const cols = Math.floor(sheet.width / 32);
-      const row = Math.floor(index / cols);
-      const col = index % cols;
-      ctx.drawImage(sheet, col * 32, row * 32, 32, 32, 0, 0, 32, 32);
-      return c;
-    };
-
-
-    // Buildings: Try high-fidelity first
-    let building;
-    if (isNature && state.assets.sheets?.buildings_nature) building = extractSprite(state.assets.sheets.buildings_nature, Math.floor(Math.random() * 4));
-    else if (isUrban && state.assets.sheets?.buildings_urbain) building = extractSprite(state.assets.sheets.buildings_urbain, Math.floor(Math.random() * 4));
-    else if (isLab && state.assets.sheets?.buildings_laboratoire) building = extractSprite(state.assets.sheets.buildings.laboratoire, Math.floor(Math.random() * 4));
-
-    if (!building) building = drawBuilding(themeName); // Fallback
-
-    const vehicle = drawVehicle(themeName); // Vehicles still procedural for now
-
-    // Theme NPCs
-    // Map themes to rows in npcs_themes.png (assuming 5 themes * 3 npcs = 15 sprites)
-    // Row 0: Nature, Row 1: Urban, Row 2: Lab, Row 3: Space, Row 4: Bureau
-    const themeRow = isNature ? 0 : isUrban ? 1 : isLab ? 2 : isSpace ? 3 : 4;
-
-    let npc1, npc2, npc3;
-    if (state.assets.sheets?.npcs_themes) {
-      npc1 = extractSprite(state.assets.sheets.npcs_themes, themeRow * 3 + 0);
-      npc2 = extractSprite(state.assets.sheets.npcs_themes, themeRow * 3 + 1);
-      npc3 = extractSprite(state.assets.sheets.npcs_themes, themeRow * 3 + 2);
-    }
-
-    // Fallback Procedural Palettes
-    const npcPal1 = isNature ? { "1": "#33691e", "2": "#558b2f", "3": "#dcedc8", "4": "#1b5e20" } : // Ranger
-      isLab ? { "1": "#ffffff", "2": "#eceff1", "3": "#00bcd4", "4": "#b0bec5" } : // Scientist
-        isSpace ? { "1": "#ff6f00", "2": "#ff8f00", "3": "#212121", "4": "#bf360c" } : // Engineer
-          isUrban ? { "1": "#607d8b", "2": "#78909c", "3": "#eceff1", "4": "#455a64" } : // Citizen
-            { "1": "#5d4037", "2": "#795548", "3": "#d7ccc8", "4": "#3e2723" }; // Bureaucrat
-
-    const npcPal2 = isNature ? { "1": "#5d4037", "2": "#795548", "3": "#a1887f", "4": "#3e2723" } : // Hiker
-      isLab ? { "1": "#00acc1", "2": "#26c6da", "3": "#e0f7fa", "4": "#00838f" } : // Assistant
-        isSpace ? { "1": "#212121", "2": "#424242", "3": "#76ff03", "4": "#000000" } : // Marine
-          isUrban ? { "1": "#37474f", "2": "#546e7a", "3": "#cfd8dc", "4": "#263238" } : // Punk
-            { "1": "#4e342e", "2": "#6d4c41", "3": "#ffe0b2", "4": "#3e2723" }; // Manager
-
-    const npcPal3 = isNature ? { "1": "#1b5e20", "2": "#2e7d32", "3": "#81c784", "4": "#003300" } : // Spirit
-      isLab ? { "1": "#e91e63", "2": "#f06292", "3": "#fce4ec", "4": "#880e4f" } : // Director
-        isSpace ? { "1": "#0277bd", "2": "#29b6f6", "3": "#e1f5fe", "4": "#01579b" } : // Pilot
-          isUrban ? { "1": "#212121", "2": "#000000", "3": "#ff5722", "4": "#3e2723" } : // Goth
-            { "1": "#8d6e63", "2": "#a1887f", "3": "#ffffff", "4": "#5d4037" }; // Intern
-
-    // Generate Base Textures
-    const set = {
-      floor: generateTexture(floorType, floorPal),
-      wall: generateTexture(wallType, wallPal),
-      door_closed: generateSprite("door", { "1": "#424242", "2": "#616161", "3": "#ef5350" }),
-      door_open: generateSprite("door", { "1": "#424242", "2": "#616161", "3": "#66bb6a" }),
-      computer: computer,
-      building: building,
-      vehicle: vehicle,
-      npc_1: generateSprite("npc", npcPal1),
-      npc_2: generateSprite("npc", npcPal2),
-      npc_3: generateSprite("npc", npcPal3),
-      alt: generateTexture("hazard", { stripes: isLab ? "#29b6f6" : "#fbc02d" }),
-      liquid: generateTexture("noise", { base: isNature ? "#0277bd" : "#d32f2f", light: "#fff", shadow: "#000" }),
-      altar: generateSprite("wall", { "1": "#607d8b", "2": "#78909c", "3": "#ffffff" })
-    };
-
-    // --- OVERRIDES FOR HIGH FIDELITY ASSETS ---
-    if (isSpace && state.assets.sheets?.buildings_espace) {
-      // Space Buildings
-      set.building = extractSprite(state.assets.sheets.buildings_espace, randomInt(rng, 0, 8));
-    }
-
-    // Vehicles (Generic handling: row 0=Nature, 1=Urban, 2=Lab, 3=Space?? Checking sheet content is hard, assume grid)
-    if (state.assets.sheets?.vehicles) {
-      // let's just pick random vehicles for now as improved fallback
-      const vRow = isNature ? 0 : isUrban ? 1 : isLab ? 2 : isSpace ? 3 : 4;
-      // Assume 5 rows, 4 cols
-      set.vehicle = extractSprite(state.assets.sheets.vehicles, vRow * 4 + randomInt(rng, 0, 3));
-    }
-
-
-    // Add Detailed Object Overlays
-    // We create a composite canvas for specific complex objects if needed, 
-    // but for now we'll just use the sprites we generated.
-    // PRO TIP: We can draw *on top* of the generated sprites to add detail.
-
-    const enhance = (baseSprite, type) => {
-      const c = document.createElement("canvas");
-      c.width = 32; c.height = 32;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(baseSprite, 0, 0);
-      drawDetail(ctx, type, themeName);
-      return c;
-    };
-
-
-    // Enhance props
-    set.computer = enhance(set.computer, "computer");
-    // set.altar = enhance(set.altar, "column"); // Optional
-
-    return set;
-  };
-
-  state.assets.themeTiles.nature = makeTheme("nature");
-  state.assets.themeTiles.urbain = makeTheme("urbain");
-  state.assets.themeTiles.laboratoire = makeTheme("laboratoire");
-  state.assets.themeTiles.espace = makeTheme("espace");
-  state.assets.themeTiles.bureaucratie = makeTheme("bureaucratie");
-
-  // Set default
-  Object.assign(state.assets, state.assets.themeTiles.nature);
-}
-
-// Procedural fallback removed in favor of user-provided downloaded pixel art assets
-
-// --- Enrich theme tile sets with building / vehicle / NPC sprites ---
-// Called AFTER rebuildThemeTiles() in the external-assets path,
-// OR called immediately if we use default (data URL) tiles.
-// We map these to `state.assets.sheets.buildings_nature` etc.
-function mergeHighFiAssets(assetsHash) {
-  const sheets = state.assets.sheets || {};
-
-  // Helper: extract a 32×32 sprite from a sheet image
-  const extractSprite = (sheet, index) => {
-    if (!sheet) return null;
-    const c = document.createElement("canvas");
-    c.width = 32; c.height = 32;
-    const sctx = c.getContext("2d");
-    const cols = Math.max(1, Math.floor(sheet.width / 32));
-    const row = Math.floor(index / cols);
-    const col = index % cols;
-    sctx.drawImage(sheet, col * 32, row * 32, 32, 32, 0, 0, 32, 32);
-    return c;
-  };
-
-  const themeList = [
-    { name: "nature", buildingSheet: sheets.buildings_nature, vRow: 0, npcRow: 0 },
-    { name: "urbain", buildingSheet: sheets.buildings_urbain, vRow: 1, npcRow: 1 },
-    { name: "laboratoire", buildingSheet: sheets.buildings_laboratoire, vRow: 2, npcRow: 2 },
-    { name: "espace", buildingSheet: sheets.buildings_espace, vRow: 3, npcRow: 3 },
-    { name: "bureaucratie", buildingSheet: null, vRow: 4, npcRow: 4 },
-  ];
-
-  themeList.forEach(({ name, buildingSheet, vRow, npcRow }) => {
-    const set = state.assets.themeTiles[name];
-    if (!set) return;
-
-    // --- Building ---
-    if (buildingSheet) {
-      set.building = extractSprite(buildingSheet, Math.floor(Math.random() * 4));
-    }
-    if (!set.building) set.building = drawBuilding(name);
-
-    // --- Vehicle ---
-    if (sheets.vehicles) {
-      set.vehicle = extractSprite(sheets.vehicles, vRow * 4 + Math.floor(Math.random() * 4));
-    }
-    if (!set.vehicle) set.vehicle = drawVehicle(name);
-
-    // --- NPCs ---
-    if (sheets.npcs_themes) {
-      set.npc_1 = extractSprite(sheets.npcs_themes, npcRow * 3 + 0);
-      set.npc_2 = extractSprite(sheets.npcs_themes, npcRow * 3 + 1);
-      set.npc_3 = extractSprite(sheets.npcs_themes, npcRow * 3 + 2);
-    }
-    // Procedural fallback NPCs
-    if (!set.npc_1) set.npc_1 = generateSprite("npc", { "1": "#33691e", "2": "#558b2f", "3": "#dcedc8", "4": "#1b5e20" });
-    if (!set.npc_2) set.npc_2 = generateSprite("npc", { "1": "#5d4037", "2": "#795548", "3": "#a1887f", "4": "#3e2723" });
-    if (!set.npc_3) set.npc_3 = generateSprite("npc", { "1": "#1b5e20", "2": "#2e7d32", "3": "#81c784", "4": "#003300" });
-
-    // --- Computer / alt / liquid / altar fallbacks ---
-    if (!set.computer) set.computer = generateSprite("computer", { "1": "#263238", "2": "#37474f", "3": "#ffca28" });
-    if (!set.alt) set.alt = generateTexture("hazard", { stripes: "#fbc02d" });
-    if (!set.liquid) set.liquid = generateTexture("noise", { base: name === "nature" ? "#0277bd" : "#d32f2f", light: "#fff", shadow: "#000" });
-    if (!set.altar) set.altar = generateSprite("wall", { "1": "#607d8b", "2": "#78909c", "3": "#ffffff" });
-  });
-}
-
-
-async function createAssets() {
-  try {
-    const [
-      playerManifest,
-      npcManifest,
-      tilesetsManifest,
-      playerSheet,
-      npcSheet,
-      tilesNature,
-      tilesUrbain,
-      tilesLab,
-      tilesEspace,
-      tilesBureau,
-      buildingsNature,
-      buildingsUrban,
-      buildingsLab,
-      buildingsEspace, // New
-      vehicles,        // New
-      npcsThemes,
-    ] = await Promise.all([
-
-      loadJson("./assets/player_presets.json").catch(() => null),
-      loadJson("./assets/npcs.json").catch(() => null),
-      loadJson("./assets/tilesets_manifest.json").catch(() => null),
-      loadImage("./assets/player_presets.png").catch(() => null),
-      loadImage("./assets/npcs.png").catch(() => null),
-      loadImage("./assets/tilesets_nature.png").catch(() => null),
-      loadImage("./assets/tilesets_urbain.png").catch(() => null),
-      loadImage("./assets/tilesets_laboratoire.png").catch(() => null),
-      loadImage("./assets/tilesets_espace.png").catch(() => null),
-      loadImage("./assets/tilesets_bureaucratie.png").catch(() => null),
-      loadImage("./assets/buildings_nature.png").catch(() => null),
-      loadImage("./assets/buildings_urban.png").catch(() => null),
-      loadImage("./assets/buildings_lab.png").catch(() => null),
-      loadImage("./assets/buildings_espace.png").catch(() => null),
-      loadImage("./assets/vehicles.png").catch(() => null),
-      loadImage("./assets/npcs_themes.png").catch(() => null),
-    ]);
-
-
-
-    state.assets.playerManifest = playerManifest;
-
-    state.assets.npcManifest = npcManifest;
-    state.assets.tilesetsManifest = tilesetsManifest;
-    state.assets.player_sheet = playerSheet;
-    state.assets.npc_sheet = npcSheet;
-    state.assets.playerPresetIndex = 0;
-    state.assets.tilesets = {
-      nature: tilesNature,
-      urbain: tilesUrbain,
-      laboratoire: tilesLab,
-      espace: tilesEspace,
-      bureaucratie: tilesBureau,
-    };
-
-    state.assets.sheets = {
-      buildings_nature: buildingsNature,
-      buildings_urbain: buildingsUrban,
-      buildings_laboratoire: buildingsLab,
-      buildings_espace: buildingsEspace,
-      vehicles: vehicles,
-      npcs_themes: npcsThemes
-    };
-
-    // Load user-provided decorative assets
-    const [decoNature, decoBureaucracy, decoWater] = await Promise.all([
-      loadImage("./assets/decorations/tileset_16x16_final_1.png"),
-      loadImage("./assets/decorations/tilesetformattedupdate1.png"),
-      loadImage("./assets/decorations/tileset_waterworld.png")
-    ]);
-
-    state.assets.publicDecorations = {
-      natureSheet: decoNature,
-      bureaucracySheet: decoBureaucracy,
-      waterSheet: decoWater
-    };
-
-    const [hybridSpaceBuildings, hybridMixedProps] = await Promise.all([
-      Promise.all(HYBRID_SPACE_BUILDINGS.map((name) =>
-        loadImage("./assets/buildings_space/" + name).catch(() => null)
-      )),
-      Promise.all(HYBRID_MIXED_PROPS.map((name) =>
-        loadImage("./assets/vehicles_mixed/" + name).catch(() => null)
-      )),
-    ]);
-
-    state.assets.hybrid = {
-      spaceBuildings: hybridSpaceBuildings.filter(Boolean),
-      mixedProps: hybridMixedProps.filter(Boolean),
-    };
-
-    rebuildThemeTiles();
-    mergeHighFiAssets();
-    applyThemeAssets("nature");
-    state.assets.useExternal = true;
-  } catch (err) {
-    console.warn("[ASSETS] External assets unavailable, using procedural fallback:", err.message || err);
-    createProceduralAssets();
-    if (!state.assets.npc_ambient) state.assets.npc_ambient = generateSprite("npc", { "1": "#37474f", "2": "#607d8b", "3": "#b0bec5", "4": "#1f2a30" });
-  }
-}
-
-function spawnAmbientNPCs() {
-  state.entities = state.entities.filter((e) => !e.isAmbient);
-
-  const zones = Array.isArray(state.world.zones) && state.world.zones.length
-    ? state.world.zones
-    : [{ name: "Couloir", theme: state.currentTheme, rect: [0.1, 0.1, 0.9, 0.9] }];
-
-  const rng = createSeededRandom(hashStringSeed(safeText(state.currentSceneId) + "|ambient"));
-
-  zones.forEach((zone, zoneIndex) => {
-    const x0 = Math.max(2, Math.floor(zone.rect[0] * state.world.w) + 1);
-    const y0 = Math.max(2, Math.floor(zone.rect[1] * state.world.h) + 1);
-    const x1 = Math.min(state.world.w - 3, Math.floor(zone.rect[2] * state.world.w) - 1);
-    const y1 = Math.min(state.world.h - 3, Math.floor(zone.rect[3] * state.world.h) - 1);
-    if (x1 <= x0 || y1 <= y0) return;
-
-    const area = (x1 - x0 + 1) * (y1 - y0 + 1);
-    const crowdFactor = area > 110 ? 2 : 1;
-    const count = Math.max(1, Math.min(AMBIENT_NPCS_PER_ZONE, crowdFactor));
-
-    for (let i = 0; i < count; i += 1) {
-      let placed = null;
-      for (let attempt = 0; attempt < 28; attempt += 1) {
-        const rx = randomInt(rng, x0, x1);
-        const ry = randomInt(rng, y0, y1);
-        if (!worldInBounds(rx, ry)) continue;
-        if (state.world.tiles[ry]?.[rx] === 1) continue;
-        if (Math.abs(rx - state.player.x) < 3 && Math.abs(ry - state.player.y) < 2) continue;
-        if (state.entities.some((e) => !e.removed && e.x === rx && e.y === ry)) continue;
-        placed = { x: rx, y: ry };
-        break;
-      }
-      if (!placed) continue;
-
-      const archetype = AMBIENT_NPC_ARCHETYPES[(zoneIndex + i) % AMBIENT_NPC_ARCHETYPES.length];
-      const dirs = ["down", "left", "right", "up"];
-      state.entities.push({
-        type: "npc",
-        x: placed.x,
-        y: placed.y,
-        pixelX: placed.x * TILE_SIZE,
-        pixelY: placed.y * TILE_SIZE,
-        dir: dirs[Math.floor(rng() * dirs.length)],
-        asset: archetype,
-        personaId: archetype,
-        isAmbient: true,
-        nonRequired: true,
-        blocking: false,
-        allowedRect: zone.rect,
-        ai: { nextMove: Date.now() + 400 + Math.floor(rng() * 2500), state: "idle" },
-      });
-    }
-  });
 }
 
 async function loadJson(path) {
@@ -3192,21 +2093,18 @@ async function loadLevel(sceneId) {
   const scene = isTutorialLevel ? buildTutorialScene() : state.scenario.scenes[targetId];
   state.currentSceneId = targetId;
   state.levelData = scene;
-  if (state.assets.useExternal) {
-    applyThemeAssets(inferThemeFromScene(scene));
-  }
-  const world = generateWorld(scene);
-  state.world.w = world.w;
-  state.world.h = world.h;
-  state.world.tiles = world.tiles;
-  state.world.deco = world.deco;
-  state.world.themes = world.themes;
-  state.world.zoneNames = world.zoneNames || [];
-  state.world.zones = world.zones || [];
+  guide.stop();
+  collapseChatPanel();
+  uiDialog.classList.add('hidden');
+  state.isLocked=false;
+  state.currentTheme=inferThemeFromScene(scene);
+  const world = archipelago(isTutorialLevel?0:parseLevelNumber(targetId));
+  state.world=world;
   state.camera.x = 0;
   state.camera.y = 0;
 
   state.entities = [];
+  state.input.keys=Object.create(null);
   state.hasVoted = false;
   state.pendingDoorTarget = null;
   state.sceneProgress.userTurns = 0;
@@ -3230,58 +2128,23 @@ async function loadLevel(sceneId) {
   setChatTarget(narratorId);
   if (isTutorialLevel) {
     startTutorialLevel1();
-    addMessage(
-      "system",
-      "[SYSTEME] Tutoriel guide active sur ce niveau. Utilise 'Passer' si besoin.",
-      narratorId,
-      true,
-    );
-    if (ensureSession(narratorId).filter((m) => m.role === "assistant").length === 0) {
-      addMessage(
-        "assistant",
-        "Bienvenue a l'Academie. Cette fenetre prend de la place volontairement: reduis-la avec '-' puis rouvre-la via l'avatar pour valider la premiere etape.",
-        narratorId,
-        true,
-      );
-    }
+    addMessage("assistant","Je suis Iris. Suis les points dorés. Après notre rencontre, ferme cette fenêtre et rejoins le terminal turquoise. Tu peux aussi ouvrir le Conseil pour passer à Kymal.",narratorId,true);
   } else {
     state.tutorial.active = false;
     updateTutorialUI();
   }
   playLevelMusic(targetId);
 
-  const context = safeText(scene?.narrative?.context || scene?.theme || "");
-  const introLines = [
-    `Contexte: ${context || "Aucun contexte."}`,
-    state.world.zoneNames?.length ? `Zones: ${state.world.zoneNames.join(" | ")}` : "",
-    "Objectif: explorer, debattre puis trancher.",
-  ].filter(Boolean).join("\n");
-  startDialog(isTutorialLevel?"Bienvenue":("Dossier "+levelNum),isTutorialLevel
-    ?"Ouvre le Conseil pour débattre tout de suite. Pour apprendre à explorer, touche Suite ou appuie sur Espace, puis suis les objectifs."
-    : introLines);
-
+  document.getElementById('skip-intro').hidden=!isTutorialLevel;
+  document.getElementById('chapter-title').title=isTutorialLevel?'':dossier(scene)[1];
+  document.getElementById('case-question').textContent=isTutorialLevel?'':dossier(scene)[1];
+  document.getElementById('chapter-title').textContent=isTutorialLevel?'L’île des guides':dossier(scene)[0];
   const personaList = Object.values(current);
   const worldZones = world.zones || [];
   const minigamePool = getSceneMinigamePool(targetId);
 
   personaList.forEach((persona, idx) => {
-    let nx, ny;
-
-    // Place each NPC in a different zone if zones available
-    if (worldZones.length > 0) {
-      const zone = worldZones[idx % worldZones.length];
-      const zoneX0 = Math.floor(zone.rect[0] * world.w) + 3;
-      const zoneY0 = Math.floor(zone.rect[1] * world.h) + 3;
-      const zoneX1 = Math.floor(zone.rect[2] * world.w) - 3;
-      const zoneY1 = Math.floor(zone.rect[3] * world.h) - 3;
-      nx = Math.floor((zoneX0 + zoneX1) / 2);
-      ny = Math.floor((zoneY0 + zoneY1) / 2);
-    } else {
-      // Fallback: spread near spawn
-      nx = world.spawnX - 5 + (idx % 3) * 5;
-      ny = world.spawnY - 4 + Math.floor(idx / 3) * 2;
-    }
-
+    const {x:nx,y:ny}=worldZones[idx];
     const pos = placeIfWalkable(nx, ny, world.spawnX, world.spawnY - 2);
     const zoneInfo = worldZones.length > 0 ? worldZones[idx % worldZones.length] : null;
     const zoneRect = zoneInfo?.rect || null;
@@ -3312,7 +2175,9 @@ async function loadLevel(sceneId) {
           self.talkedTo = true;
           saveGame();
           const others = getDebateNpcs().filter((e) => !e.talkedTo && e.personaId !== persona.id);
-          if (others.length > 0) {
+          if(isTutorialLevel){
+            addMessage("system","Ferme la conversation pour poursuivre ton itinéraire.",persona.id,true);
+          }else if (others.length > 0) {
             const nextPersona = state.currentPersonas[others[0].personaId] || state.personas[others[0].personaId];
             addMessage("system", "[INFO] Premier contact etabli avec " + persona.name + ". Va aussi voir " + (nextPersona.name || nextPersona.id) + ".", persona.id, true);
           } else {
@@ -3350,7 +2215,7 @@ async function loadLevel(sceneId) {
         });
         return;
       }
-      startDialog("TERMINAL", c || "Aucune donnee narrative.");
+      startDialog("Terminal",isTutorialActive()?"Repère le cristal turquoise dans la quatrième zone. Utilise la carte pour le rejoindre, ou touche Y aller.":dossier(scene)[1]+" "+c);
     },
   });
 
@@ -3399,11 +2264,7 @@ async function loadLevel(sceneId) {
     },
   });
 
-  const insightSpots = [
-    placeIfWalkable(world.spawnX - 12, world.spawnY + 6, world.spawnX - 9, world.spawnY + 5),
-    placeIfWalkable(world.spawnX + 11, world.spawnY + 5, world.spawnX + 8, world.spawnY + 4),
-    placeIfWalkable(world.spawnX + 1, world.spawnY - 10, world.spawnX, world.spawnY - 9),
-  ];
+  const insightSpots = world.points;
   insightSpots.forEach((pos, idx) => {
     state.entities.push({
       type: "insight",
@@ -3426,12 +2287,13 @@ async function loadLevel(sceneId) {
           true,
         );
         updateObjectiveInfo();
+        startDialog("Indice",isTutorialActive()?"Un indice t’aide à examiner un choix. Rejoins maintenant l’autel pour voter.":dossier(scene)[idx===1?3:idx===0?2:1]);
         maybeUnlockDoorByProgress("INDICE");
       },
     });
   });
 
-  spawnAmbientNPCs();
+
   if(!isTutorialLevel && resumeDoor?.currentSceneId===targetId) {
     if(Array.isArray(resumeDoor.heard)) for(const n of getDebateNpcs()) n.talkedTo=resumeDoor.heard.includes(n.personaId);
     if(resumeDoor.door && resolveSceneId(resumeDoor.door)) unlockDoor(resumeDoor.door);
@@ -3608,7 +2470,7 @@ async function checkAutoGreeting(personaId) {
   if (session.length > 0) return;
   if (isTutorialActive()) {
     const scripted = personaId === "mentor_guide"
-      ? "Etape active: reduis puis rouvre ce chat. Ensuite on passe au deplacement et aux modules."
+      ? "Rejoins le terminal turquoise au Belvédère."
       : "Modules concrets: le 1er debloque la minimap, les suivants donnent des charges /trancher.";
     addMessage("assistant", scripted, personaId, true);
     return;
@@ -3773,8 +2635,17 @@ function setupTouch() {
   const screenButton = document.getElementById("rpg-screen");
   const pad = document.getElementById("rpg-pad");
   const journal = document.getElementById("rpg-log");
+  guide=makeGuide(state,{
+    title:()=>isTutorialActive()?"L’île des guides":dossier(state.levelData)[0],
+    reset,hideChat:collapseChatPanel,closeDialog,tutorial:isTutorialActive,
+    locked:()=>minigameState.active||logDialog.open||!!document.querySelector("#voting-terminal-overlay,#vote-summary-overlay"),
+    openCouncil:()=>document.getElementById("open-decisions").click()
+  });
+  document.getElementById("skip-intro").onclick=()=>{if(isTutorialActive())enterValley()};
+
   document.getElementById("open-decisions").onclick=()=>{
     if(minigameState.active || document.querySelector("#voting-terminal-overlay,#vote-summary-overlay")) return;
+    guide.stop();
     showCouncil({state,reset,people:getDebateNpcs(),skip:enterValley,
       save(){updateObjectiveInfo();saveGame();},
       choose(){openVotingTerminal(state.levelData);},
@@ -3791,10 +2662,10 @@ function setupTouch() {
   function displayMode(active) {
     root.classList.toggle("rpg-expanded", active);
     screenButton.setAttribute("aria-pressed", String(active));
-    screenButton.textContent = active ? "Réduire" : "Plein écran";
+    screenButton.textContent = active ? "Quitter ⤢" : "Plein écran";
   }
   screenButton.onclick = async () => {
-    if (document.fullscreenElement) return document.exitFullscreen();
+    if (document.fullscreenElement) {try{await document.exitFullscreen()}finally{displayMode(false)}return;}
     if (root.classList.contains("rpg-expanded")) return displayMode(false);
     displayMode(true);
     // Keep the viewport-sized layout if native fullscreen is unavailable.
@@ -3817,6 +2688,7 @@ function setupTouch() {
     state.input.keys[key] = true;
   }
   function reset() {
+    state.input.keys=Object.create(null);
     for (const {key} of held.values()) release(key);
     for (const key of timers.keys()) release(key);
     held.clear();
@@ -3853,7 +2725,7 @@ function setupTouch() {
       timers.set(key, setTimeout(() => release(key), 80));
     });
   });
-  window.addEventListener("blur", reset);
+  window.addEventListener("blur", ()=>{reset();guide.stop();state.input.keys=Object.create(null)});
   window.addEventListener("orientationchange", reset);
   document.addEventListener("visibilitychange", reset);
 }
@@ -3865,9 +2737,11 @@ function setupInput() {
       if(ev.key==="Escape") document.querySelector("#vt-cancel,#vote-summary-close")?.click();
       return;
     }
-    if (logDialog.open || (ev.code==="Space" && document.activeElement?.tagName==="BUTTON")) return;
+    if (document.getElementById("atlas").open||logDialog.open || (ev.code==="Space" && document.activeElement?.tagName==="BUTTON")) return;
     if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
     if (document.activeElement === uiChatInput) return;
+    if(ev.code==="KeyM"&&!ev.repeat){document.getElementById("open-atlas").click();return}
+    if(ev.code==="Escape"&&state.chatOpen){collapseChatPanel();return}
     state.input.keys[ev.key] = true;
     state.input.keys[ev.code] = true;
     if (ev.code === "Space" || ev.code === "KeyE") ev.preventDefault();
@@ -3880,80 +2754,18 @@ function setupInput() {
   });
 }
 
-function updateEntities() {
-  if (state.isChatting || state.isLocked) return;
-
-  const now = Date.now();
-  state.entities.forEach((e) => {
-    if (e.type !== "npc" || e.removed) return;
-
-    // Initialize AI state if missing
-    if (!e.ai) e.ai = { nextMove: now + Math.random() * 2000 + 500, state: "idle" };
-    if (e.pixelX === undefined) e.pixelX = e.x * TILE_SIZE;
-    if (e.pixelY === undefined) e.pixelY = e.y * TILE_SIZE;
-
-    // Smooth movement logic (like player)
-    const tx = e.x * TILE_SIZE;
-    const ty = e.y * TILE_SIZE;
-    const speed = 2; // NPC walking speed
-
-    if (e.pixelX !== tx || e.pixelY !== ty) {
-      if (e.pixelX < tx) e.pixelX = Math.min(e.pixelX + speed, tx);
-      if (e.pixelX > tx) e.pixelX = Math.max(e.pixelX - speed, tx);
-      if (e.pixelY < ty) e.pixelY = Math.min(e.pixelY + speed, ty);
-      if (e.pixelY > ty) e.pixelY = Math.max(e.pixelY - speed, ty);
-      return; // Don't pick new move while moving
-    }
-
-    if (now > e.ai.nextMove) {
-      // 30% chance to move, 70% to stay idle longer
-      if (Math.random() < 0.3) {
-        const dirs = [
-          { dx: 0, dy: -1, dir: "up" },
-          { dx: 0, dy: 1, dir: "down" },
-          { dx: -1, dy: 0, dir: "left" },
-          { dx: 1, dy: 0, dir: "right" }
-        ];
-        const dir = dirs[Math.floor(Math.random() * dirs.length)];
-        const nx = e.x + dir.dx;
-        const ny = e.y + dir.dy;
-
-        // Check bounds, walls, and other entities
-        if (worldInBounds(nx, ny) && isTileWalkable(nx, ny) && !isBlockingEntityAt(nx, ny)) {
-          // Check zone boundary if assigned
-          let inZone = true;
-          if (e.allowedRect) {
-            const z = e.allowedRect;
-            const x0 = Math.floor(z[0] * state.world.w);
-            const y0 = Math.floor(z[1] * state.world.h);
-            const x1 = Math.floor(z[2] * state.world.w);
-            const y1 = Math.floor(z[3] * state.world.h);
-            if (nx < x0 || nx > x1 || ny < y0 || ny > y1) inZone = false;
-          }
-
-          if (inZone && (nx !== state.player.x || ny !== state.player.y)) {
-            e.x = nx;
-            e.y = ny;
-            e.dir = dir.dir;
-          }
-        }
-      }
-      e.ai.nextMove = now + Math.random() * 4000 + 2000;
-    }
-  });
-}
-
 function tryInteract() {
   const target = getAdjacentInteractable();
-  if (target?.interact) target.interact();
+  if (target?.interact){guide.stop();target.interact()}
 }
 
 const logDialog = document.getElementById("decision-log");
 function update() {
   if(logDialog.open || document.querySelector("#voting-terminal-overlay,#vote-summary-overlay")) return;
-  updateEntities();
+  if(document.getElementById("atlas").open)return;
   if (state.isLocked && !minigameState.active) {
-    if (state.input.keys[" "]) {
+    if (state.input.keys[" "]||state.input.keys.Space) {
+      state.input.keys.Space=false;
       state.input.keys[" "] = false;
       closeDialog();
     }
@@ -3999,7 +2811,7 @@ function update() {
     return;
   }
 
-  if (state.isChatting) return;
+  if (state.isChatting||state.chatOpen) return;
 
   const p = state.player;
   const targetX = p.x * TILE_SIZE;
@@ -4020,6 +2832,8 @@ function update() {
     if (state.input.keys.ArrowLeft || state.input.keys.a || state.input.keys.q) dx -= 1;
     if (state.input.keys.ArrowRight || state.input.keys.d) dx += 1;
 
+    const guided=guide.step(dx||dy||state.input.keys.KeyE);
+    if(guided)[dx,dy]=guided;
     if (dx !== 0 || dy !== 0) {
       if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) p.dir = dx < 0 ? "left" : "right";
       else if (dy !== 0) p.dir = dy < 0 ? "up" : "down";
@@ -4207,217 +3021,20 @@ function drawPlayer(camX, camY) {
   if(state.rpg?.classId) drawClassEquipmentOverlay(drawX, drawY, bob);
 }
 
-function drawMinimap() {
-  if (!state.meta.modules.minimap) return;
-  const mapW = 170;
-  const mapH = 116;
-  const ox = 12;
-  const oy = canvas.height - mapH - 12;
-  const sx = mapW / state.world.w;
-  const sy = mapH / state.world.h;
-
-  ctx.fillStyle = "rgba(4,10,16,0.86)";
-  ctx.fillRect(ox, oy, mapW, mapH);
-  ctx.strokeStyle = "#467099";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(ox + 0.5, oy + 0.5, mapW - 1, mapH - 1);
-
-  for (let y = 0; y < state.world.h; y += 1) {
-    for (let x = 0; x < state.world.w; x += 1) {
-      if (state.world.tiles[y]?.[x] === 1) {
-        ctx.fillStyle = "rgba(94,130,160,0.55)";
-        ctx.fillRect(ox + x * sx, oy + y * sy, Math.max(1, sx), Math.max(1, sy));
-      }
-    }
-  }
-
-  const visibleStartX = state.camera.x / TILE_SIZE;
-  const visibleStartY = state.camera.y / TILE_SIZE;
-  const visibleW = canvas.width / TILE_SIZE;
-  const visibleH = canvas.height / TILE_SIZE;
-  ctx.strokeStyle = "rgba(154,230,255,0.9)";
-  ctx.strokeRect(
-    ox + visibleStartX * sx,
-    oy + visibleStartY * sy,
-    visibleW * sx,
-    visibleH * sy,
-  );
-
-  state.entities.filter((e) => !e.removed).forEach((e) => {
-    if (e.type === "door") ctx.fillStyle = "#ffc857";
-    else if (e.type === "npc") ctx.fillStyle = "#67e8f9";
-    else if (e.type === "altar") ctx.fillStyle = "#d6a8ff";
-    else if (e.type === "insight") ctx.fillStyle = "#86efac";
-    else return;
-    ctx.fillRect(ox + e.x * sx, oy + e.y * sy, Math.max(2, sx + 0.3), Math.max(2, sy + 0.3));
-  });
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(ox + state.player.x * sx, oy + state.player.y * sy, Math.max(2, sx + 0.5), Math.max(2, sy + 0.5));
-  ctx.fillStyle = "#9ec8eb";
-  ctx.font = "11px Segoe UI";
-  ctx.fillText("MINIMAP", ox + 6, oy + 12);
-}
-
-function drawPublicDeco(ctx, theme, decoSpec, dx, dy) {
-  const assets = state.assets.publicDecorations;
-  if (!assets) return;
-
-  const deco = (decoSpec && typeof decoSpec === "object") ? decoSpec : {
-    seed: Number.isFinite(decoSpec) ? decoSpec : Math.random(),
-    variant: "detail",
-    intent: "ground",
-  };
-
-  const seed = Number.isFinite(deco.seed) ? deco.seed : Math.random();
-  const variant = normalizeText(safeText(deco.variant) || "detail");
-  const intent = normalizeText(safeText(deco.intent) || "ground");
-  const t = TILE_SIZE;
-
-  const hybrid = state.assets.hybrid || { spaceBuildings: [], mixedProps: [] };
-  const drawHybridImage = (img) => {
-    if (!img) return false;
-    const ratio = Math.min(t / img.width, t / img.height);
-    const renderW = Math.max(14, Math.floor(img.width * ratio));
-    const renderH = Math.max(14, Math.floor(img.height * ratio));
-    const offsetX = dx + Math.floor((t - renderW) / 2);
-    const offsetY = dy + Math.floor((t - renderH) / 2);
-    ctx.drawImage(img, offsetX, offsetY, renderW, renderH);
-    return true;
-  };
-
-  if ((theme === "espace" || intent.includes("airlock") || intent.includes("satellite")) && hybrid.spaceBuildings.length && seed > 0.44) {
-    const idx = Math.floor(seed * hybrid.spaceBuildings.length) % hybrid.spaceBuildings.length;
-    if (drawHybridImage(hybrid.spaceBuildings[idx])) return;
-  }
-
-  if ((intent.includes("vehicle") || intent.includes("container") || (theme === "urbain" && intent.includes("street"))) && hybrid.mixedProps.length && seed < 0.34) {
-    const idx = Math.floor(seed * 997) % hybrid.mixedProps.length;
-    if (drawHybridImage(hybrid.mixedProps[idx])) return;
-  }
-
-  const selectPool = (sheet, pools, fallbackKey = "detail") => {
-    if (!sheet) return null;
-    let pool = pools[variant] || pools[intent] || pools[fallbackKey] || pools.detail;
-    if (!pool || !pool.length) return null;
-    return { sheet, pick: pool[Math.floor(seed * pool.length) % pool.length] };
-  };
-
-  const naturePools = {
-    detail: [[16, 160, 16, 16], [80, 80, 16, 16], [80, 48, 16, 16], [112, 16, 16, 16], [128, 16, 16, 16], [160, 16, 16, 16]],
-    flora: [[112, 48, 16, 32], [160, 48, 16, 32], [144, 48, 16, 32], [96, 48, 16, 32]],
-    tree: [[112, 48, 16, 32], [160, 48, 16, 32], [144, 48, 16, 32]],
-    bush: [[16, 160, 16, 16], [80, 80, 16, 16], [80, 48, 16, 16]],
-    ground: [[112, 16, 16, 16], [128, 16, 16, 16], [160, 16, 16, 16]],
-    liquid: [[32, 176, 16, 16], [48, 176, 16, 16], [64, 176, 16, 16]],
-  };
-
-  const labPools = {
-    detail: [[112, 64, 16, 16], [128, 48, 16, 16], [144, 176, 16, 16], [160, 176, 16, 16]],
-    console: [[128, 160, 16, 32], [160, 160, 16, 32], [96, 160, 16, 32]],
-    terminal: [[128, 160, 16, 32], [96, 160, 16, 32]],
-    canister: [[144, 176, 16, 16], [160, 176, 16, 16]],
-    metal: [[112, 64, 16, 16], [128, 48, 16, 16]],
-    cable: [[80, 176, 16, 16], [96, 176, 16, 16]],
-    liquid: [[32, 176, 16, 16], [48, 176, 16, 16]],
-  };
-
-  const bureaucracyPools = {
-    detail: [[16, 32, 16, 32], [80, 32, 32, 32], [64, 64, 32, 32], [112, 144, 32, 32]],
-    banner: [[64, 112, 32, 48], [96, 112, 32, 48]],
-    desk: [[80, 32, 32, 32], [64, 64, 32, 32]],
-    street: [[112, 144, 32, 32], [144, 144, 32, 32]],
-    crate: [[96, 96, 32, 32], [128, 96, 32, 32]],
-    ground: [[112, 144, 32, 32], [144, 144, 32, 32]],
-  };
-
-  let selected = null;
-  if (theme === "nature") {
-    selected = selectPool(assets.natureSheet, naturePools);
-  } else if (theme === "laboratoire") {
-    selected = selectPool(assets.waterSheet || assets.natureSheet, labPools);
-  } else if (theme === "bureaucratie") {
-    selected = selectPool(assets.bureaucracySheet, bureaucracyPools);
-  } else if (theme === "espace") {
-    selected = selectPool(assets.natureSheet, {
-      ...naturePools,
-      detail: [[160, 16, 16, 16], [128, 16, 16, 16], [80, 96, 16, 16], [112, 16, 16, 16]],
-      panel: [[112, 16, 16, 16], [128, 16, 16, 16]],
-      antenna: [[112, 48, 16, 32], [144, 48, 16, 32]],
-      metal: [[160, 16, 16, 16], [80, 96, 16, 16]],
-    });
-  } else {
-    selected = selectPool(assets.natureSheet, {
-      ...naturePools,
-      vehicle: [[80, 96, 16, 16], [128, 16, 16, 16]],
-      crate: [[80, 80, 16, 16], [16, 160, 16, 16]],
-      metal: [[160, 16, 16, 16], [112, 16, 16, 16]],
-    });
-  }
-
-  if (!selected) return;
-  const [sx, sy, sw, sh] = selected.pick;
-
-  let renderW = sw;
-  let renderH = sh;
-  if (renderW > t || renderH > t) {
-    const ratio = Math.min(t / renderW, t / renderH);
-    renderW = Math.floor(renderW * ratio);
-    renderH = Math.floor(renderH * ratio);
-  } else {
-    renderW = Math.min(sw * 2, t);
-    renderH = Math.min(sh * 2, t);
-  }
-
-  const offsetX = dx + Math.floor((t - renderW) / 2);
-  const offsetY = dy + Math.floor((t - renderH) / 2);
-  ctx.drawImage(selected.sheet, sx, sy, sw, sh, offsetX, offsetY, renderW, renderH);
-}
-
 function draw() {
-  updateCamera();
-  const camX = state.camera.x;
-  const camY = state.camera.y;
-
-  ctx.fillStyle = "#020205";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = "#ffffff";
-  state.stars.forEach((s) => {
-    const sx = ((s.x - (camX * 0.08)) % canvas.width + canvas.width) % canvas.width;
-    const sy = ((s.y - (camY * 0.08)) % canvas.height + canvas.height) % canvas.height;
-    ctx.fillRect(sx, sy, 1, 1);
-    s.y = (s.y + s.speed) % canvas.height;
-  });
-
-  const startX = Math.max(0, Math.floor(camX / TILE_SIZE));
-  const startY = Math.max(0, Math.floor(camY / TILE_SIZE));
-  const endX = Math.min(state.world.w - 1, startX + VIEW_W + 1);
-  const endY = Math.min(state.world.h - 1, startY + VIEW_H + 1);
-
-  for (let y = startY; y <= endY; y += 1) {
-    for (let x = startX; x <= endX; x += 1) {
-      const dx = x * TILE_SIZE - camX;
-      const dy = y * TILE_SIZE - camY;
-      const isWall = state.world.tiles[y]?.[x] === 1;
-      const cellTheme = state.world.themes?.[y]?.[x] || state.currentTheme;
-      const themeSet = state.assets.themeTiles?.[cellTheme] || state.assets.themeTiles?.[state.currentTheme] || state.assets;
-      const decoKey = state.world.deco[y]?.[x];
-
-      if (decoKey?.type === "random") {
-        if (themeSet.floor) ctx.drawImage(themeSet.floor, dx, dy, TILE_SIZE, TILE_SIZE);
-        drawPublicDeco(ctx, cellTheme, decoKey, dx, dy);
-      } else if (decoKey && themeSet[decoKey]) {
-        // Draw floor underneath decor
-        if (themeSet.floor) ctx.drawImage(themeSet.floor, dx, dy, TILE_SIZE, TILE_SIZE);
-        // Draw decor
-        ctx.drawImage(themeSet[decoKey], dx, dy, TILE_SIZE, TILE_SIZE);
-      } else {
-        const baseTile = isWall ? themeSet.wall : themeSet.floor;
-        if (baseTile) ctx.drawImage(baseTile, dx, dy, TILE_SIZE, TILE_SIZE);
-      }
-    }
+  const mobile=matchMedia("(pointer:coarse),(max-width:900px)").matches&&!minigameState.active;
+  const w=mobile?480:800;
+  const h=mobile&&matchMedia("(orientation:portrait)").matches&&document.documentElement.classList.contains("rpg-expanded")?Math.max(360,Math.min(850,Math.round(480*(innerHeight-208-Math.max(54,parseFloat(getComputedStyle(document.body).paddingTop)))/innerWidth))):w*.75;
+  if(canvas.width!==w||canvas.height!==h){
+    canvas.width=w;canvas.height=h;
+    canvas.parentElement.style.aspectRatio=w+'/'+h;
+    canvas.parentElement.style.setProperty("--ratio",w/h);
+    ctx.imageSmoothingEnabled=false;
   }
+  updateCamera();
+  const camX=state.camera.x,camY=state.camera.y;
+  const time=matchMedia("(prefers-reduced-motion: reduce)").matches?0:performance.now()/1000;
+  scenery(ctx,state.world,camX,camY,time);
 
   const drawables = state.entities
     .filter((e) => !e.removed)
@@ -4448,42 +3065,14 @@ function draw() {
         ctx.fillRect(ex + 17, ey - 2, 6, 3);
       }
     } else {
-      const asset = state.assets[e.asset];
-      if (asset) {
-        if (e.type === "terminal" || e.type === "altar" || e.type === "insight") {
-          // Inner glow for interactables
-          ctx.shadowBlur = 10;
-          ctx.shadowColor = e.type === "terminal" ? "#00ffff" : e.type === "altar" ? "#ff00ff" : "#ffff00";
-        }
-        ctx.drawImage(asset, ex, ey, TILE_SIZE, TILE_SIZE);
-        ctx.shadowBlur = 0; // Reset
-      }
+      landmark(ctx,e,ex,ey,state.hasVoted,time);
     }
   });
-
-  drawPlayer(camX, camY);
-
-  if (state.currentTheme === "nature") {
-    ctx.fillStyle = "rgba(20,60,20,0.08)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  } else if (state.currentTheme === "urbain") {
-    ctx.fillStyle = "rgba(8,22,45,0.10)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  } else if (state.currentTheme === "laboratoire") {
-    ctx.fillStyle = "rgba(28,40,48,0.08)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  } else if (state.currentTheme === "espace") {
-    ctx.fillStyle = "rgba(40,20,16,0.10)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  } else if (state.currentTheme === "bureaucratie") {
-    ctx.fillStyle = "rgba(48,38,14,0.08)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  drawMinimap();
+  guide.hud(ctx,time);
+  drawPlayer(camX,camY);
 
   const target = getAdjacentInteractable();
-  if (target && !state.isLocked && !state.isChatting && !minigameState.active) {
+  if (target && !state.chatOpen && !state.isLocked && !state.isChatting && !minigameState.active) {
     uiPrompt.textContent = interactionLabel(target);
     uiPrompt.classList.remove("hidden");
     // Position bubble directly over the entity
@@ -4663,7 +3252,7 @@ async function init() {
   // Apply language
   if (typeof window.changeLanguage === 'function') window.changeLanguage(state.language);
 
-  await createAssets();
+
   state.assets.player_sheet=castSheet();
   state.assets.npc_sheet=castSheet([1,3,9]);
   ctx.imageSmoothingEnabled=false;

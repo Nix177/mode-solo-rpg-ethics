@@ -1008,3 +1008,82 @@ body{background:radial-gradient(ellipse at 50% 35%,#153550,#081624 62%,#050e1c)}
  #open-decisions{border-color:#65f0cf;color:#8bf1d4}
 }
 #council-body select{width:100%;margin-bottom:12px;padding:10px;color:#eef6ff;background:#0c243a;min-height:44px;border:1px solid #42748d;border-radius:10px;font:16px system-ui}
+
+/* Exploration. Le bandeau reste en dehors de la zone jouable. */
+body{box-sizing:border-box;gap:8px;padding:54px 0 max(6px,env(safe-area-inset-bottom))}
+#game-container,.rpg-expanded #game-container{width:min(96vw,calc((100dvh - 190px)*1.333),1180px);border:0}
+#ui-layer :is(#level-info,#objective-info,#quest-tracker,#tutorial-box),#rpg-log{display:none!important}
+#ui-layer{pointer-events:none}
+#gameCanvas{cursor:pointer;touch-action:manipulation}
+#trail,#caption,#atlas form{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#trail,#caption{font:16px system-ui;width:min(94vw,700px)}
+#trail>div{min-width:0}
+#trail span,#trail strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quest-line,#caption{color:#acd1de;font-size:13px}
+#next-goal{color:#fff3d6;font-size:clamp(14px,4vw,19px)}
+#trail button,#open-atlas,#atlas button,#caption button,#chat-collapse{border:1px solid #426882;min-height:44px;padding:0 12px;border-radius:12px;font:650 14px system-ui;cursor:pointer;background:#122c43;color:#e5f8ff;flex:none}
+#open-atlas{position:fixed;left:max(8px,env(safe-area-inset-left));top:max(5px,env(safe-area-inset-top));z-index:9900;color:#ffda88}
+#open-decisions{top:max(5px,env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
+#trail button,#atlas .next{color:#142231;background:#ffcf70;border-color:#fff2b3}
+#trail button{min-width:76px}
+#caption button{font-size:13px;min-height:40px;color:#79eed3}
+#atlas{margin:auto;width:min(96vw,570px);max-height:90dvh;box-sizing:border-box;border:1px solid #426882;background:#0c1f33;color:#eaffff;overflow:auto;overscroll-behavior:contain;font:15px/1.45 system-ui;border-radius:15px;padding:0 14px 18px}
+#atlas::backdrop{background:#010813cc}
+#atlas h2{font-size:19px}
+#atlas form{position:sticky;top:0;background:#0c1f33;padding:6px 0}
+#atlas p{margin:7px 0}
+#atlas-map{display:block;width:100%;height:auto;cursor:pointer;border-radius:10px}
+#atlas-list{display:grid;gap:6px}
+#atlas-list button{text-align:left}
+#atlas-list button:disabled{opacity:.6}
+#atlas-council{margin:12px 0}
+#chat-container{z-index:1500;box-sizing:border-box;background:#081925fa}
+#chat-collapse{width:auto;color:#b0ffed}
+#chat-minimized{right:10px!important;bottom:10px!important}
+#chat-minimized::after,#chat-hint{display:none}
+#interaction-prompt{pointer-events:none;font:600 13px system-ui}
+body:has(#voting-terminal-overlay,#vote-summary-overlay) :is(#trail,#caption,#open-atlas){visibility:hidden}
+@media(pointer:coarse),(max-width:900px){
+ body{padding-top:max(54px,calc(env(safe-area-inset-top) + 48px));gap:6px}
+ #game-container,.rpg-expanded #game-container{width:min(97vw,calc((100dvh - 292px)*1.333))}
+ #chat-container{width:98%;height:97%;max-height:97%;right:1%;bottom:1%}
+ #chat-input-row{min-height:44px}
+ #chat-input{min-width:0}
+ #chat-log{min-height:0}
+ #interaction-prompt{display:none!important}
+ .rpg-expanded #observatory,.rpg-expanded #caption strong{display:none}
+ .rpg-expanded #caption:not(:has(button:not([hidden]))){display:none}
+ .rpg-expanded body{gap:3px}
+}
+@media(orientation:portrait) and (max-height:745px){#observatory{display:none}}
+@media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:900px){
+ .rpg-expanded #game-container{width:min(100vw,calc((100dvh - 282px) * var(--ratio,1.333)));border-radius:0}
+}
+@media(orientation:landscape) and (pointer:coarse),(orientation:landscape) and (max-width:900px){
+ body{padding:0;gap:4px}
+ #game-container,.rpg-expanded #game-container{width:min(calc(100vw - 296px),calc((100dvh - 62px)*1.333))}
+ #trail{width:min(calc(100vw - 295px),540px);min-height:49px}
+ #quest-line{font-size:12px}
+ #next-goal{font-size:15px}
+ #open-decisions{left:max(8px,env(safe-area-inset-left));top:55px;transform:none}
+ #caption{position:fixed;right:max(7px,env(safe-area-inset-right));top:55px;width:132px;flex-direction:column;text-align:center}
+ #caption strong{display:none}
+ #rpg-pad{left:max(3px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
+ #rpg-pad .rpg-directions{gap:2px;grid-template-columns:repeat(3,43px)}
+}
+
+#chat-mini-avatar,#chat-target-avatar{image-rendering:pixelated}
+#chat-minimized{left:auto!important;width:44px!important;height:44px!important;bottom:7px!important;right:7px!important}
+#chat-mini-avatar{width:100%!important;height:100%!important}
+#case-question:not(:empty){display:block;font-size:14px;margin-top:3px;color:#d6e9fa}
+#caption>div{max-height:76px;overflow:auto}
+#caption strong{color:#8fead5}
+@media(orientation:landscape) and (pointer:coarse),(orientation:landscape) and (max-width:900px){
+ #caption>div{max-height:calc(100dvh - 196px)}
+ #case-question:not(:empty){font-size:13px}
+ .rpg-expanded #caption:has(button[hidden]){display:none}
+}
+@media(orientation:portrait) and (max-height:640px){#case-question{display:none!important}}
+@media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:900px){
+ .rpg-expanded #game-container{width:min(100vw,calc((100dvh - 210px - max(54px,calc(env(safe-area-inset-top) + 48px)) - env(safe-area-inset-bottom)) * var(--ratio,1.333)))}
+}

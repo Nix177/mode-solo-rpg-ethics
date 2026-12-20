@@ -28,7 +28,7 @@ export function castSheet(indices=palettes.map((_,i)=>i)){
         const x=side?14+sign*(step*4+1):sign<0?10:17,y=step*sign===1?26:28;
         tile(x,21,4,y-20,deep);box(x+1,23,2,2,coat);tile(x-1,y-1,6,2,deep);box(x,y,5,1,trim);
       }
-      if(frame)c.translate(0,-1);
+      if(frame)c.translate(0,1);
       if(side)tile(7,14,6,8,coat);
       tile(side?11:10,14,side?10:12,8,coat);box(11,20,10,2,deep);
       if(!back){box(side?19:15,15,2,6,trim);box(side?18:14,20,3,2,accent);}

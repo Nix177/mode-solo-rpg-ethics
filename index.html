@@ -3,9 +3,9 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>L'Observatoire RPG</title>
-    <link rel="stylesheet" href="style.css?v=conseil50">
+    <link rel="stylesheet" href="style.css?v=isles1">
 </head>
 
 <body>
@@ -19,6 +19,10 @@
         <path fill="#081a2b" d="M0 82v-6h19V65h17v-5h45v11h25v5h14v6z"/><path fill="#ffa963" d="M45 65h5v6h-5zm12 0h5v6h-5zm12 0h5v6h-5z"/>
       </svg><div><strong>L’Observatoire</strong><span>Les chemins du doute</span></div>
     </header>
+    <div id="trail">
+      <div><span id="quest-line">L’Observatoire</span><strong id="next-goal">Préparation du voyage…</strong></div>
+      <button id="travel">Y aller</button>
+    </div>
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="600"></canvas>
 
@@ -66,6 +70,17 @@
             </div>
         </div>
     </div>
+    <div id="caption"><div><strong id="chapter-title"></strong><span id="case-question"></span></div><button id="skip-intro" hidden>Passer à Kymal →</button></div>
+    <button id="open-atlas" aria-haspopup="dialog">Carte</button>
+    <dialog id="atlas" aria-labelledby="atlas-title">
+      <form method="dialog"><h2 id="atlas-title"></h2><button>Fermer</button></form>
+      <p>✦ Ta position · → Prochaine étape</p>
+      <canvas id="atlas-map" width="560" height="420" aria-label="Choisir un numéro sur la carte ou dans la liste"></canvas>
+      <p>Choisis une destination pour t’y rendre.</p>
+      <div id="atlas-list"></div>
+      <button id="atlas-council">Ouvrir le Conseil</button>
+      <details><summary>Contexte du dossier</summary><p id="atlas-brief"></p></details>
+    </dialog>
     <div id="rpg-pad" role="group" aria-label="Commandes du jeu">
         <div class="rpg-directions">
             <button data-key="ArrowUp" aria-label="Haut">↑</button>
@@ -86,7 +101,7 @@
         <div id="council-body"></div>
     </dialog>
     <button id="rpg-screen" aria-pressed="false">Plein écran</button>
-    <script type="module" src="game.js?v=conseil50"></script>
+    <script type="module" src="game.js?v=isles1"></script>
 </body>
 
 </html>
