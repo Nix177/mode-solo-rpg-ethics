@@ -1005,7 +1005,7 @@
           {
             "id": "KEEP",
             "description": "Le joueur garde le système actuel (Consommation/Emploi).",
-            "target": "level_17" 
+            "target": "level_18" 
           }
         ]
       }
@@ -2002,6 +2002,7 @@
     },
     "level_36": {
       "id": "level_36",
+      "exits": [{"id": "A", "description": "Autoriser le culte de l’IA dans le respect de la liberté de conscience", "target": "level_37"}, {"id": "B", "description": "Interdire à l’IA d’organiser ce culte", "target": "level_37"}],
       "type": "narrative_dilemma",
       "theme": "AI Religion",
       "background": "assets/bg_36.png",
@@ -2045,6 +2046,7 @@
     },
     "level_37": {
       "id": "level_37",
+      "exits": [{"id": "A", "description": "Accepter la protection des visiteurs", "target": "level_38"}, {"id": "B", "description": "Réclamer le droit de décider de notre avenir", "target": "level_38"}],
       "type": "narrative_dilemma",
       "theme": "The Human Zoo",
       "background": "assets/bg_37.png",
@@ -2088,6 +2090,7 @@
     },
     "level_38": {
       "id": "level_38",
+      "exits": [{"id": "A", "description": "Confier l’eau à la collectivité", "target": "level_39"}, {"id": "B", "description": "Conserver une gestion privée sous conditions", "target": "level_39"}],
       "type": "narrative_dilemma",
       "theme": "Privatized Water",
       "background": "assets/bg_38.png",
@@ -2131,6 +2134,7 @@
     },
     "level_39": {
       "id": "level_39",
+      "exits": [{"id": "A", "description": "Maintenir le programme commun", "target": "level_40"}, {"id": "B", "description": "Rendre aux familles le choix de l’éducation", "target": "level_40"}],
       "type": "narrative_dilemma",
       "theme": "Standardized Education",
       "background": "assets/bg_39.png",
@@ -2174,6 +2178,7 @@
     },
     "level_40": {
       "id": "level_40",
+      "exits": [{"id": "A", "description": "Réécrire les manuels pour apaiser les tensions", "target": "level_41"}, {"id": "B", "description": "Conserver les traces des crimes et les expliquer", "target": "level_41"}],
       "type": "narrative_dilemma",
       "theme": "Rewritten Past",
       "background": "assets/bg_40.png",
@@ -2217,6 +2222,7 @@
     },
     "level_41": {
       "id": "level_41",
+      "exits": [{"id": "A", "description": "Plafonner les revenus", "target": "level_42"}, {"id": "B", "description": "Rejeter le plafond proposé", "target": "level_42"}],
       "type": "narrative_dilemma",
       "theme": "Maximum Wage",
       "background": "assets/bg_41.png",
@@ -2260,6 +2266,7 @@
     },
     "level_42": {
       "id": "level_42",
+      "exits": [{"id": "A", "description": "Interdire la viande", "target": "level_43"}, {"id": "B", "description": "Préserver le choix alimentaire", "target": "level_43"}],
       "type": "narrative_dilemma",
       "theme": "Forced Vegetarianism",
       "background": "assets/bg_42.png",
@@ -2303,6 +2310,7 @@
     },
     "level_43": {
       "id": "level_43",
+      "exits": [{"id": "A", "description": "Autoriser à nouveau le travail", "target": "level_44"}, {"id": "B", "description": "Maintenir l’interdiction", "target": "level_44"}],
       "type": "narrative_dilemma",
       "theme": "Right to Laziness",
       "background": "assets/bg_43.png",
@@ -2346,6 +2354,7 @@
     },
     "level_44": {
       "id": "level_44",
+      "exits": [{"id": "A", "description": "Ouvrir le dôme", "target": "level_45"}, {"id": "B", "description": "Limiter les entrées pour préserver l’air disponible", "target": "level_45"}],
       "type": "narrative_dilemma",
       "theme": "Domed Cities",
       "background": "assets/bg_44.png",
@@ -2389,6 +2398,7 @@
     },
     "level_45": {
       "id": "level_45",
+      "exits": [{"id": "A", "description": "Envoyer la pluie sur les cultures du pays A", "target": "level_46"}, {"id": "B", "description": "Préserver le temps sec dans le pays B", "target": "level_46"}],
       "type": "narrative_dilemma",
       "theme": "Weather Control",
       "background": "assets/bg_45.png",
@@ -2432,6 +2442,7 @@
     },
     "level_46": {
       "id": "level_46",
+      "exits": [{"id": "A", "description": "Supprimer les catégories légales de genre", "target": "level_47"}, {"id": "B", "description": "Maintenir ces catégories", "target": "level_47"}],
       "type": "narrative_dilemma",
       "theme": "Neutral Gender",
       "background": "assets/bg_46.png",
@@ -2475,6 +2486,7 @@
     },
     "level_47": {
       "id": "level_47",
+      "exits": [{"id": "A", "description": "Calculer les indemnités selon le revenu", "target": "level_48"}, {"id": "B", "description": "Choisir un montant identique pour chaque vie perdue", "target": "level_48"}],
       "type": "narrative_dilemma",
       "theme": "The Price of Life",
       "background": "assets/bg_47.png",
@@ -2518,6 +2530,7 @@
     },
     "level_48": {
       "id": "level_48",
+      "exits": [{"id": "A", "description": "Remplacer la forêt par des capteurs artificiels", "target": "level_49"}, {"id": "B", "description": "Préserver la forêt vivante", "target": "level_49"}],
       "type": "narrative_dilemma",
       "theme": "Artificial vs Natural",
       "background": "assets/bg_48.png",
@@ -2561,6 +2574,7 @@
     },
     "level_49": {
       "id": "level_49",
+      "exits": [{"id": "A", "description": "Autoriser l’interruption à distance", "target": "level_50"}, {"id": "B", "description": "Refuser ce pouvoir au gouvernement", "target": "level_50"}],
       "type": "narrative_dilemma",
       "theme": "Absolute Silence",
       "background": "assets/bg_49.png",
@@ -2604,6 +2618,7 @@
     },
     "level_50": {
       "id": "level_50",
+      "exits": [{"id": "A", "description": "Accepter la remise à zéro", "target": "level_1"}, {"id": "B", "description": "Préserver la mémoire collective", "target": "level_1"}],
       "type": "narrative_dilemma",
       "theme": "The Reset",
       "background": "assets/bg_50.png",

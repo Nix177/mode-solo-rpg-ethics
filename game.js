@@ -1,4 +1,4 @@
-import {showCouncil, attachReasoning, localReply, dossier} from './council.js';
+import {showCouncil, attachReasoning, localReply, dossier} from './council.js?v=50';
 import {castSheet, walkFrame} from './cast.js';
 let resumeDoor=null, sceneRun=0;
 import { API_BASE } from "./assets/config.js";
@@ -3040,14 +3040,6 @@ function personaAssetKey(persona) {
   return "A-1";
 }
 
-function resolveExitById(exitId) {
-  const exits = Array.isArray(state.levelData?.exits) ? state.levelData.exits : [];
-  if (!exits.length) return null;
-  if (!exitId) return exits[0];
-  const normalized = normalizeText(exitId).toUpperCase();
-  return exits.find((e) => normalizeText(e.id).toUpperCase() === normalized) || exits[0];
-}
-
 function getDebateNpcs() {
   return state.entities.filter((e) => e.type === "npc" && !e.removed && !e.nonRequired);
 }
@@ -3075,28 +3067,6 @@ function hasMinimalJustification(text) {
   if (!cleaned) return false;
   const words = cleaned.split(" ").filter(Boolean);
   return cleaned.length >= 24 && words.length >= 5;
-}
-
-function chooseExitHeuristically(text) {
-  const exits = Array.isArray(state.levelData?.exits) ? state.levelData.exits : [];
-  if (!exits.length) return null;
-  const source = safeText(text) + " " + state.globalHistory
-    .filter((h) => h.sceneId === state.currentSceneId && h.role === "user")
-    .map((h) => h.content).join(" ");
-  const sourceNorm = normalizeText(source);
-  const explicit = exits.find((e) => sourceNorm.includes(normalizeText(e.id)));
-  if (explicit) return explicit.id;
-
-  let best = exits[0];
-  let bestScore = -1;
-  for (const e of exits) {
-    const score = overlapScore(source, safeText(e.id) + " " + safeText(e.description));
-    if (score > bestScore) {
-      bestScore = score;
-      best = e;
-    }
-  }
-  return best?.id || exits[0].id;
 }
 
 function getContextualMinigamePoolFromText(rawText) {
@@ -3591,7 +3561,7 @@ function showVoteSummaryOverlay(summary, title = "SYNTHESE DE TON CHOIX") {
       <small>VERDICT ENREGISTRÉ · ${escapeMarkup(summary.lens)}</small>
       <h2>${escapeMarkup(summary.decision)}</h2>
       <p>${escapeMarkup(summary.justification)}</p>
-      <h3>Et si tu changeais de place ?</h3>
+      <h3>À reconsidérer</h3>
       <p class="challenge">${escapeMarkup(summary.question)}</p>
       <p>${escapeMarkup(summary.response)}</p>
       <p>La porte nord est ouverte. Tu peux aussi passer par le Conseil.</p>
@@ -3789,7 +3759,7 @@ function openVotingTerminal(scene,fast=false) {
     if(reason.requiresRoute&&!reason.route) return statusEl.textContent="Sélectionne une issue pour choisir ta route.";
     if(!decision) return statusEl.textContent="Écris ta décision.";
     if(!hasMinimalJustification(justification)) return statusEl.textContent="Développe ta raison en cinq mots et 24 caractères au minimum.";
-    if(!fast&&reason.response.split(/\s+/).length<3) return statusEl.textContent="Réponds à l’objection en trois mots ou plus.";
+    if(!fast&&reason.response.split(/\s+/).length<3) return statusEl.textContent="Réponds à une question en trois mots ou plus.";
     if(state.hasVoted||scene!==state.levelData) return closeOverlay();
     if(fast) state.meta.fastTrackCharges--;
     recordVerdict(decision,justification,reason);
@@ -3809,6 +3779,7 @@ function setupTouch() {
       save(){updateObjectiveInfo();saveGame();},
       choose(){openVotingTerminal(state.levelData);},
       next(){collapseChatPanel();loadLevel(state.pendingDoorTarget);},
+      travel(id){collapseChatPanel();loadLevel(id);},
       avatar(i){state.assets.playerPresetIndex=i;try{localStorage.setItem("rpg_cast",String(i));}catch{}}
     });
   };
@@ -4709,9 +4680,12 @@ async function init() {
 
   try {
     const [scenario, personas] = await Promise.all([
-      loadJson("./data/scenario.json"),
+      loadJson("./data/scenario.json?v=50"),
       loadJson("./data/personas.json"),
     ]);
+    for(const scene of Object.values(scenario.scenes)){
+      if(!scene.exits?.length && scene.narrative?.exits?.length)scene.exits=scene.narrative.exits;
+    }
     state.scenario = scenario;
     state.personas = mapPersonas(personas);
     Object.keys(state.personas).forEach((id) => ensureSession(id));

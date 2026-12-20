@@ -1007,3 +1007,4 @@ body{background:radial-gradient(ellipse at 50% 35%,#153550,#081624 62%,#050e1c)}
  #observatory strong{font-size:24px;letter-spacing:-.04em;color:#e1fffa}
  #open-decisions{border-color:#65f0cf;color:#8bf1d4}
 }
+#council-body select{width:100%;margin-bottom:12px;padding:10px;color:#eef6ff;background:#0c243a;min-height:44px;border:1px solid #42748d;border-radius:10px;font:16px system-ui}

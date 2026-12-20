@@ -1,3 +1,6 @@
+import { dossier } from "../council.js?v=50";
+import {installTouch} from "./touch.js";
+let syncTouch;
 
 const TILE_SIZE = 48;
 const DEFAULT_WORLD_TILES = { w: 92, h: 58 };
@@ -17,7 +20,7 @@ const CLASS_DEFS = {
   warrior: {
     id: "warrior",
     name: "Guerrier",
-    desc: "Epee + bouclier. Solide au corps a corps.",
+    desc: "Épée et bouclier. Encaisse les coups.",
     icon: "./assets/sprite_frames/player/warrior/walk/down/01.png",
     baseHp: 150,
     baseAttack: 15,
@@ -29,7 +32,7 @@ const CLASS_DEFS = {
   mage: {
     id: "mage",
     name: "Mage",
-    desc: "Baton + sorts. Controle de zone.",
+    desc: "Bâton et sorts. Contrôle la zone.",
     icon: "./assets/sprite_frames/player/mage/walk/down/01.png",
     baseHp: 105,
     baseAttack: 18,
@@ -41,7 +44,7 @@ const CLASS_DEFS = {
   hunter: {
     id: "hunter",
     name: "Chasseur",
-    desc: "Arc + dague. Mobile et precis.",
+    desc: "Arc et dague. Frappe à distance.",
     icon: "./assets/sprite_frames/player/hunter/walk/down/01.png",
     baseHp: 120,
     baseAttack: 16,
@@ -1601,7 +1604,7 @@ function loadImage(path) {
 
 function cloneAudio(src) {
   const audio = new Audio(encodeURI(src));
-  audio.preload = "auto";
+  audio.preload = "none";
   audio.volume = state.sfxVolume;
   return audio;
 }
@@ -1843,96 +1846,40 @@ function primeMusicAutoplay() {
 }
 
 
-async function preloadAssets() {
-  const imageTasks = [];
-  for (const cls of Object.values(CLASS_DEFS)) {
-    imageTasks.push(loadImage(cls.icon).then((img) => {
-      state.assets.images[cls.icon] = img;
-    }));
+// Les textures sont appelées par la scène et la direction réellement visibles.
+const pendingImages=new Map();
+const usedImages=new Map();
+let pixelBudget=0;
+function getImage(path){
+  if(!path)return null;
+  if(Object.hasOwn(state.assets.images,path)){
+    const img=state.assets.images[path];
+    if(img){usedImages.delete(path);usedImages.set(path,performance.now());}
+    return img;
   }
-  for (const hero of HERO_PRESETS) {
-    imageTasks.push(loadImage(hero.icon).then((img) => {
-      state.assets.images[hero.icon] = img;
-    }));
-  }
-  for (const path of Object.values(FX_PATHS)) {
-    imageTasks.push(loadImage(path).then((img) => {
-      state.assets.images[path] = img;
-    }));
-  }
-  for (const path of Object.values(PROP_IMAGE_PATHS)) {
-    imageTasks.push(loadImage(path).then((img) => {
-      state.assets.images[path] = img;
-    }));
-  }
-  for (const path of Object.values(GENERATED_PROP_IMAGE_PATHS)) {
-    imageTasks.push(loadImage(path).then((img) => {
-      state.assets.images[path] = img;
-    }));
-  }
-  for (const path of getRegionAssetPreloadPaths()) {
-    imageTasks.push(loadImage(path).then((img) => {
-      state.assets.images[path] = img;
-    }));
-  }
-
-  for (const path of Object.values(LOCAL_SPRITE_PATHS.player)) {
-    imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-  }
-  for (const path of Object.values(LOCAL_SPRITE_PATHS.enemy)) {
-    imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-  }
-  const generatedIconPaths = [
-    ...Object.values(ITEM_ICON_PATHS),
-    ...Object.values(TALENT_DEFS).flat().map((talent) => talent.icon),
-    ...Object.keys(CLASS_DEFS).flatMap((classId) => EQUIPMENT_SLOTS.map((slot) => getEquipmentIconPath(classId, slot)))
-  ];
-  for (const path of generatedIconPaths) {
-    imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-  }
-  for (const path of Object.values(LOCAL_SPRITE_PATHS.item)) {
-    imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-  }
-
-  for (const classId of Object.keys(CLASS_DEFS)) {
-    for (const action of PLAYER_SHEET_ACTIONS) {
-      const path = getPlayerSheetPath(classId, action);
-      imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-    }
-    for (const dir of EIGHT_DIRECTIONS) {
-      for (let frame = 1; frame <= getPlayerWalkFrameCount(classId); frame += 1) {
-        const path = getPlayerFramePath(classId, "walk", dir, frame);
-        imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
+  if(!pendingImages.has(path)){
+    const job=loadImage(path).then(img=>{
+      pendingImages.delete(path);
+      state.assets.images[path]=img;
+      if(img){
+        pixelBudget+=img.width*img.height;
+        usedImages.set(path,performance.now());
+        // Keep current frames, evict older decoded sheets on long trips.
+        for(const [old,time] of usedImages){
+          if(pixelBudget<24000000||time>performance.now()-4000)break;
+          const gone=state.assets.images[old];
+          pixelBudget-=gone.width*gone.height;
+          usedImages.delete(old);
+          delete state.assets.images[old];
+        }
       }
-    }
+    });
+    pendingImages.set(path,job);
   }
-
-  for (const enemyType of ENEMY_TYPES) {
-    for (const action of ENEMY_SHEET_ACTIONS) {
-      const path = getEnemySheetPath(enemyType.id, action);
-      imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-    }
-  }
-
-  for (const action of BOSS_SHEET_ACTIONS) {
-    const path = getBossSheetPath("level_01", action);
-    imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-    for (const dir of EIGHT_DIRECTIONS) {
-      for (let frame = 1; frame <= 6; frame += 1) {
-        const framePath = getBossFramePath("level_01", action, dir, frame);
-        imageTasks.push(loadImage(framePath).then((img) => { state.assets.images[framePath] = img; }));
-      }
-    }
-  }
-
-  for (const levelPaths of Object.values(NPC_NEUTRAL_SHEETS)) {
-    for (const path of levelPaths) {
-      imageTasks.push(loadImage(path).then((img) => { state.assets.images[path] = img; }));
-    }
-  }
-
-  await Promise.all(imageTasks);
-
+  return null;
+}
+async function preloadAssets(){
+  for(const cls of Object.values(CLASS_DEFS))getImage(cls.icon);
   for (const [key, paths] of Object.entries(AUDIO_PATHS)) {
     const list = Array.isArray(paths) ? paths : [paths];
     state.assets.audio[key] = list.map((path) => cloneAudio(path));
@@ -3406,7 +3353,7 @@ function spawnEliteForNpc(npc) {
 async function loadScenarioData() {
   let data = null;
   try {
-    const response = await fetch("../data/scenario.json", { cache: "no-cache" });
+    const response = await fetch("../data/scenario.json?v=50", { cache: "no-cache" });
     data = await response.json();
   } catch (error) {
     console.warn("Impossible de charger scenario.json, fallback utilise.", error);
@@ -3493,7 +3440,7 @@ function createClassSelectionUI() {
       updateClassAvatarSelectionUI();
       playSfx("uiClick", 0.35);
     };
-    card.addEventListener("pointerdown", selectClass);
+    
     card.addEventListener("click", (event) => {
       event.preventDefault();
       selectClass();
@@ -3507,6 +3454,7 @@ function createClassSelectionUI() {
 function updateClassAvatarSelectionUI() {
   for (const item of DOM.classGrid.querySelectorAll(".class-item")) {
     item.classList.toggle("selected", item.dataset.classId === state.selectedClassId);
+    item.setAttribute("aria-pressed",String(item.dataset.classId === state.selectedClassId));
   }
   if (DOM.avatarGrid) {
     for (const item of DOM.avatarGrid.querySelectorAll(".avatar-item")) {
@@ -4148,7 +4096,19 @@ function showTutorialStep(index = 0) {
   const step = TUTORIAL_STEPS[state.tutorial.step];
   DOM.tutorialTitle.textContent = fixText(step.title);
   DOM.tutorialBody.textContent = fixText(step.body);
-  DOM.tutorialAction.textContent = fixText(step.label);
+  DOM.tutorialAction.dataset.code=step.keys[0];
+  if(matchMedia("(pointer:coarse)").matches){
+    DOM.tutorialBody.textContent=[
+      "Garde le pouce sur une flèche à gauche pour marcher. Le personnage reste tourné dans la dernière direction.",
+      "Maintiens Courir avec le pouce droit pendant que tu avances. Relâche pour récupérer de l’endurance.",
+      "Oriente-toi vers la cible et maintiens Attaquer à droite pour enchaîner les coups.",
+      "Au niveau 3, débloque tes techniques dans Talents. Utilise ensuite les boutons F et R.",
+      "Ouvre Sac pour retrouver tes objets et tes potions. Quêtes te rappelle les objectifs en cours.",
+      "Approche-toi d’un conseiller, d’un marchand ou de la porte, puis touche Agir.",
+      "Pause interrompt la partie et donne accès au son. Reprendre te ramène sur la carte."
+    ][state.tutorial.step];
+    DOM.tutorialAction.textContent=state.tutorial.step===6?"Entrer dans la vallée":"Suivant →";
+  }else DOM.tutorialAction.textContent=fixText(step.label);
   DOM.tutorialProgress.textContent = `${state.tutorial.step + 1}/${TUTORIAL_STEPS.length}`;
   DOM.tutorialPanel.classList.remove("hidden");
 }
@@ -4312,7 +4272,7 @@ function startGameAtScene(sceneId = "level_1") {
   renderHotbar();
   renderQuestJournal();
   showTutorialStep(0);
-  addNotification(`Mission: ${scene.theme}`, 3.4, "#67f0c8");
+
   return true;
 }
 
@@ -5134,7 +5094,7 @@ function updateCamera() {
 }
 
 function resizeCanvasToViewport() {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(2,window.devicePixelRatio||1);
   const width = Math.max(320, Math.floor(window.innerWidth));
   const height = Math.max(240, Math.floor(window.innerHeight));
   DOM.canvas.width = Math.floor(width * dpr);
@@ -5173,7 +5133,7 @@ function drawTiles(camX, camY) {
       const px = tx * TILE_SIZE - camX;
       const py = ty * TILE_SIZE - camY;
       const tilePath = world.tileOverrides?.[tileIndex] || getRegionTilePath(world, type, tx, ty);
-      const tileImg = tilePath ? state.assets.images[tilePath] : null;
+      const tileImg = tilePath ? getImage(tilePath) : null;
       if (tileImg) {
         ctx.drawImage(tileImg, px, py, TILE_SIZE + 1, TILE_SIZE + 1);
       } else {
@@ -5269,7 +5229,7 @@ function drawPortals(camX, camY) {
     const y = portal.y - camY;
     const near = Math.hypot(state.player.x - portal.x, state.player.y - portal.y) < 88;
     const portalImagePath = REGION_PORTAL_IMAGE_PATHS[portal.target] || REGION_PORTAL_IMAGE_PATHS[portal.region] || null;
-    const portalImg = portalImagePath ? state.assets.images[portalImagePath] : null;
+    const portalImg = portalImagePath ? getImage(portalImagePath) : null;
 
     if (portalImg) {
       const size = near ? 126 : 112;
@@ -5338,7 +5298,7 @@ function drawGate(camX, camY) {
   const x = gate.x - gate.w / 2 - camX;
   const y = gate.y - gate.h / 2 - camY;
 
-  const img = state.assets.images[PROP_IMAGE_PATHS.gate];
+  const img = getImage(PROP_IMAGE_PATHS.gate);
   if (img) {
     ctx.globalAlpha = gate.open ? 0.9 : 0.72;
     ctx.drawImage(img, x, y, gate.w, gate.h);
@@ -5364,7 +5324,7 @@ function drawGate(camX, camY) {
 function drawNpcSpriteEntity(entity, camX, camY, fallbackColor = "#ffd166") {
   const x = entity.x - camX;
   const y = entity.y - camY;
-  if (entity.idleSheetPath && state.assets.images[entity.idleSheetPath]) {
+  if (entity.idleSheetPath && getImage(entity.idleSheetPath)) {
     return drawFromSpritesheet(entity.idleSheetPath, "idle", "down", x, y, Math.max(64, (entity.r || 20) * (entity.spriteScale || 4.7)), 4.6, {
       cols: 6,
       rows: 1,
@@ -5376,7 +5336,7 @@ function drawNpcSpriteEntity(entity, camX, camY, fallbackColor = "#ffd166") {
       frameOffset: entity.animOffset || 0
     });
   }
-  const img = entity.spritePath ? state.assets.images[entity.spritePath] : null;
+  const img = entity.spritePath ? getImage(entity.spritePath) : null;
   if (!img) return false;
   const height = Math.max(56, (entity.r || 20) * (entity.spriteScale || 4.25));
   const width = height * (img.width / Math.max(1, img.height));
@@ -5440,6 +5400,7 @@ function drawNpcs(camX, camY) {
   for (const walker of state.world.walkers) {
     const x = walker.x - camX;
     const y = walker.y - camY;
+    if(x < -130 || y < -130 || x > innerWidth+130 || y > innerHeight+130) continue;
 
     let drawn = false;
     if (walker.spritePath) {
@@ -5518,7 +5479,7 @@ function getDiagonalSpriteTransform(dir, classId = null) {
 }
 
 function drawFromSpritesheet(path, action, dir, x, y, size, speed = 10, options = {}) {
-  const img = state.assets.images[path];
+  const img = getImage(path);
   if (!img) return false;
 
   const cols = options.cols || SHEET_LAYOUT.cols;
@@ -5548,7 +5509,8 @@ function drawFromSpritesheet(path, action, dir, x, y, size, speed = 10, options 
       const progress = clamp(((performance.now() / 1000) - animationStart) / animationDuration, 0, 0.999);
       frame = seq[Math.min(seq.length - 1, Math.floor(progress * seq.length))];
     } else {
-      const idx = (Math.floor((performance.now() / 1000) * speed + frameOffset) % seq.length + seq.length) % seq.length;
+      const clock=Number.isFinite(options.phase)?options.phase:performance.now()/1000*speed;
+  const idx=(Math.floor(clock+frameOffset)%seq.length+seq.length)%seq.length;
       frame = seq[idx];
     }
   } else {
@@ -5600,10 +5562,16 @@ function drawFromSpritesheet(path, action, dir, x, y, size, speed = 10, options 
 function drawFrameSequence(pathFactory, dir, x, y, targetHeight, speed = 9, options = {}) {
   const seq = Array.isArray(options.frameSequence) && options.frameSequence.length ? options.frameSequence : EIGHT_DIRECTION_FRAME_SEQUENCE;
   const frameOffset = options.frameOffset || 0;
-  const idx = (Math.floor((performance.now() / 1000) * speed + frameOffset) % seq.length + seq.length) % seq.length;
+  const clock=Number.isFinite(options.phase)?options.phase:performance.now()/1000*speed;
+  const idx=(Math.floor(clock+frameOffset)%seq.length+seq.length)%seq.length;
   const frameNo = (seq[idx] || 0) + 1;
-  const path = pathFactory(frameNo);
-  const img = state.assets.images[path];
+  let path=pathFactory(frameNo);
+  let img=getImage(path);
+  if(options.phase!==undefined){
+    // Anticipate the next poses and keep a stable frame while they arrive.
+    for(const n of seq)getImage(pathFactory(n+1));
+    if(!img){path=pathFactory(1);img=getImage(path);}
+  }
   if (!img) return false;
   const yAnchor = typeof options.yAnchor === "number" ? options.yAnchor : 0.88;
   if (options.normalizeFrame) {
@@ -5633,7 +5601,7 @@ function drawDecorProp(deco, x, y) {
   const h = deco.h;
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
-  const asset = deco.imagePath ? state.assets.images[deco.imagePath] : null;
+  const asset = deco.imagePath ? getImage(deco.imagePath) : null;
   if (asset) {
     const scale = deco.kind === "windTurbine" ? 1.7 : deco.kind === "mineCart" ? 1.45 : 1.15;
     ctx.drawImage(asset, -w * scale / 2, -h * scale / 2, w * scale, h * scale);
@@ -5641,7 +5609,7 @@ function drawDecorProp(deco, x, y) {
     return;
   }
   const regionPath = REGION_PROP_IMAGE_PATHS[deco.kind];
-  const regionAsset = regionPath ? state.assets.images[regionPath] : null;
+  const regionAsset = regionPath ? getImage(regionPath) : null;
   if (regionAsset) {
     const boxW = w * (deco.drawScale || 1);
     const boxH = h * (deco.drawScale || 1);
@@ -5658,7 +5626,7 @@ function drawDecorProp(deco, x, y) {
     return;
   }
   const generatedPath = GENERATED_PROP_IMAGE_PATHS[deco.kind];
-  const generatedAsset = generatedPath ? state.assets.images[generatedPath] : null;
+  const generatedAsset = generatedPath ? getImage(generatedPath) : null;
   if (generatedAsset) {
     const scale = deco.kind === "tree" || deco.kind === "treeBroad" ? 1.55 : deco.kind === "houseSmall" ? 1.35 : deco.kind === "boat" ? 1.55 : deco.kind === "terminal" ? 1.28 : 1.18;
     let drawW = w * scale;
@@ -5804,6 +5772,7 @@ function drawEnemies(camX, camY) {
     if (enemy.hp <= 0) continue;
     const x = enemy.x - camX;
     const y = enemy.y - camY;
+    if (x < -180 || y < -180 || x > innerWidth+180 || y > innerHeight+220) continue;
     const skinColor = enemy.skinColor || enemy.type.color;
 
     ctx.fillStyle = skinColor + "33";
@@ -5820,7 +5789,7 @@ function drawEnemies(camX, camY) {
     else if (Math.hypot(vx, vy) > 8) action = "walk";
 
     const spritePath = LOCAL_SPRITE_PATHS.enemy[enemy.type.id];
-    const sprite = spritePath ? state.assets.images[spritePath] : null;
+    const sprite = spritePath ? getImage(spritePath) : null;
     let drawn = false;
     if (enemy.boss) {
       const bossAction = now < enemy.immuneUntil ? "hurt" : action;
@@ -5932,10 +5901,13 @@ function drawPlayer(camX, camY) {
 
   const dir = p.facing || vecToDirection(p.dirX, p.dirY, "down", 0.05);
   let drawn = false;
+  if(p.walkX!==undefined){
+    const travelled=Math.hypot(p.x-p.walkX,p.y-p.walkY);
+    if(moving && travelled<32)p.walkPhase=((p.walkPhase||0)+travelled/17)%40;
+  }
+  p.walkX=p.x;p.walkY=p.y;
   if (USE_PLAYER_SPRITESHEETS) {
-    const renderAction = p.classId === "mage" && PLAYER_COMBAT_ACTIONS.has(action)
-      ? (moving ? "walk" : "idle")
-      : action;
+    const renderAction = action;
     const renderStartedAt = renderAction === action ? actionStartedAt : null;
     const renderDuration = renderAction === action ? actionDuration : null;
     const profile = PLAYER_COMBAT_ACTIONS.has(renderAction)
@@ -5945,8 +5917,7 @@ function drawPlayer(camX, camY) {
     const visualDir = hasTrueDirection ? { baseDir: dir, rotation: 0, offsetX: 0 } : getDiagonalSpriteTransform(dir, p.classId);
     const baseDir = hasTrueDirection ? dir : getCardinalDirection(visualDir.baseDir);
     const sheetPath = getPlayerSheetPath(p.classId, renderAction);
-    const idleSheetPath = getPlayerSheetPath(p.classId, "idle");
-    const walkSheetPath = getPlayerSheetPath(p.classId, "walk");
+
     const directionFrame = profile.directionFrames?.[baseDir] || profile.directionFrames?.down || null;
     const frameSequence = renderAction === "idle"
       ? [directionFrame?.idle ?? 0]
@@ -5974,13 +5945,19 @@ function drawPlayer(camX, camY) {
         yAnchor: profile.yAnchor,
         normalizeFrame: true,
         frameSequence,
+        phase:renderAction==="idle"?0:(p.walkPhase||0),
         offsetY: 0
       });
     }
-    if (!drawn) {
-      drawn = drawFromSpritesheet(sheetPath, action, baseDir, x, y, size, p.running ? 13 : 9, drawOpts)
-        || drawFromSpritesheet(walkSheetPath, "walk", baseDir, x, y, size, p.running ? 13 : 9, drawOpts)
-        || drawFromSpritesheet(idleSheetPath, "idle", baseDir, x, y, size, 5, drawOpts);
+    if(!drawn && PLAYER_COMBAT_ACTIONS.has(renderAction)){
+      drawn=drawFromSpritesheet(sheetPath,action,baseDir,x,y,size,10,drawOpts);
+    }
+    if(!drawn){
+      for(const dir of [baseDir,"down"]){
+        drawn=drawFrameSequence(frame=>getPlayerFramePath(p.classId,"walk",dir,frame),dir,x,y,p.r*4.45,1,
+          {normalizeFrame:true,yAnchor:profile.yAnchor,frameSequence:[0]});
+        if(drawn)break;
+      }
     }
   }
   if (!drawn) drawProceduralPlayer(p, cls, x, y, moving, action);
@@ -6045,7 +6022,7 @@ function drawFx(camX, camY) {
     const x = fx.x - camX;
     const y = fx.y - camY;
     const size = fx.size;
-    const img = state.assets.images[fx.imagePath];
+    const img = getImage(fx.imagePath);
     ctx.globalAlpha = alpha;
     if (img) ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
     else {
@@ -6065,7 +6042,7 @@ function drawLoot(camX, camY) {
     const x = loot.x - camX;
     const y = loot.y - camY + Math.sin(t * 4 + loot.x * 0.01) * 2;
     const spritePath = loot.kind === "equipment" && loot.item ? getItemIconPath(loot.item) : (LOCAL_SPRITE_PATHS.item[loot.kind] || ITEM_ICON_PATHS[loot.kind]);
-    const sprite = spritePath ? state.assets.images[spritePath] : null;
+    const sprite = spritePath ? getImage(spritePath) : null;
     if (sprite) {
       const rarity = loot.kind === "equipment" && loot.item ? (RARITIES[loot.item.rarity] || RARITIES.common) : null;
       const size = loot.kind === "equipment" ? 34 : (loot.kind === "xp" ? 24 : 28);
@@ -6142,16 +6119,17 @@ function wrapNotificationText(text, maxWidth) {
 
 function drawNotifications() {
   if (!state.notifications.length) return;
-  const maxWidth = Math.min(700, Math.max(260, DOM.canvas.width - 80));
-  let y = 118;
+  const compact=innerHeight<540;
+  const maxWidth=Math.min(700,Math.max(260,innerWidth-(compact?390:32)));
+  let y=compact?55:152;
   ctx.save();
   ctx.font = "14px Segoe UI";
-  for (const note of state.notifications) {
+  for (const note of state.notifications.slice(compact?-1:-2)) {
     const lines = wrapNotificationText(note.text, maxWidth - 26);
     const textWidth = Math.max(...lines.map((line) => ctx.measureText(line).width), 0);
     const width = Math.min(maxWidth, Math.max(260, textWidth + 26));
     const height = 16 + lines.length * 18;
-    const x = Math.round((DOM.canvas.width - width) / 2);
+    const x = Math.round((innerWidth - width) / 2);
     ctx.fillStyle = "rgba(2, 12, 22, 0.84)";
     ctx.fillRect(x, y, width, height);
     ctx.strokeStyle = "rgba(238, 196, 96, 0.72)";
@@ -6613,7 +6591,9 @@ function openVotePanel() {
   const scene = state.currentScene;
   state.overlay = "vote";
   DOM.votePanel.classList.remove("hidden");
-  DOM.voteDilemma.textContent = getSceneRegionConfig() ? `Conseil du village: formule ton avis sur ${scene.theme}. Ta justification sera enregistrée, sans score moral.` : (scene.narrative.context || `Dilemme du niveau: ${scene.theme}`);
+  const [,question,,objection]=dossier(scene);
+  DOM.voteDilemma.textContent=question+" "+objection;
+  document.getElementById("vote-context").textContent=scene.narrative.context;
   DOM.voteJustification.value = "";
   DOM.voteOptions.innerHTML = "";
 
@@ -6626,7 +6606,7 @@ function openVotePanel() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "vote-option";
-    button.textContent = `${exit.id} - ${fixText(exit.description || "Option")}`;
+    button.textContent = fixText(exit.description || "Option");
     button.addEventListener("click", () => {
       state.voteChoice = { ...exit, index };
       for (const node of DOM.voteOptions.querySelectorAll(".vote-option")) {
@@ -6814,6 +6794,7 @@ function updateGateAndObjective() {
 }
 
 function tick(nowMs) {
+  syncTouch?.();
   const dt = Math.min(0.033, (nowMs - state.lastTime) / 1000);
   state.lastTime = nowMs;
 
@@ -7010,11 +6991,12 @@ function setupEvents() {
 async function init() {
   resizeCanvasToViewport();
   setupEvents();
+  syncTouch=installTouch(processInputEvents,state);syncTouch();
+  document.getElementById("resume-action").onclick=()=>togglePause(false);
   repairStaticTextNodes();
   DOM.startBtn.textContent = "Chargement...";
   createClassSelectionUI();
-  await preloadAssets();
-  await loadScenarioData();
+  await Promise.all([preloadAssets(),loadScenarioData()]);
   state.readyToStart = true;
   DOM.startBtn.textContent = "Démarrer";
   updateClassAvatarSelectionUI();
@@ -7022,7 +7004,7 @@ async function init() {
   loadMusicTrack(0, false);
   primeMusicAutoplay();
   updateMusicUi();
-  addNotification("Choisis ton personnage puis ta classe pour commencer.", 4.4, "#67f0c8");
+
   requestAnimationFrame(tick);
 }
 

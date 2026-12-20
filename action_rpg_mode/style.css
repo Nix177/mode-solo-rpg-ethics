@@ -1469,3 +1469,71 @@ button:hover {
   #grimoire-card { width: 98vw; max-height: 94vh; }
   #talent-grid { min-width: 760px; }
 }
+#field-pad,[hidden]{display:none!important}
+#action-screen,#field-pad button,#resume-action,.back-link{
+  color:#d7fff3;border:1px solid #4d8599;background:#081627ee;border-radius:12px;
+  min-height:44px;min-width:44px;padding:0 10px;font:600 14px system-ui;cursor:pointer;
+  touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+}
+#action-screen{position:fixed;top:max(6px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:36}
+#action-screen[aria-pressed=true],#field-pad .pressed,#field-pad .skills button:last-child,#resume-action{color:#061622;background:#7ff2ce}
+#field-pad .skills button:last-child.pressed{background:#ffc875}
+#tutorial-action{display:block;width:100%;min-height:48px;cursor:pointer}
+#class-card,#tutorial-card,#pause-card,#quest-card,#vote-card,#merchant-card,#grimoire-card,#inventory-card{max-height:92dvh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+.back-link{display:inline-flex;align-items:center;text-decoration:none;font-size:13px}
+#class-card h1{margin:12px 0 2px;font:700 clamp(25px,5vw,42px) Georgia,serif}
+#class-card p{margin:6px 0 15px;color:#b8d6ed}
+#class-card h3{margin:4px 0}
+#class-card{max-height:calc(100dvh - 82px);margin-top:36px}
+#class-card button{color:#efffff}
+#start-btn{position:sticky;bottom:0;min-height:46px;width:100%;font:700 16px system-ui;color:#061820!important;background:#76edc5}
+body:is([data-field=start],[data-field=classChange]) :is(#hud,#minimap-wrap,#xp-bar-wrap,#guide-button,#hotbar){visibility:hidden}
+@media(max-width:620px){
+ #class-card{padding:14px}
+ #class-grid{grid-template-columns:1fr;gap:7px}
+ #class-grid .class-item{grid-template-columns:76px 1fr;grid-template-rows:auto auto;text-align:left;min-height:98px;justify-items:start;align-items:center;padding:6px;gap:3px 12px;font-size:14px}
+ #class-grid img{grid-row:span 2;width:76px;height:82px;padding:0}
+ #class-grid strong{font-size:16px}
+}
+@media(pointer:coarse),(max-width:900px){
+ #field-pad:not([hidden]){display:block!important;pointer-events:none;position:fixed;inset:0;z-index:25;touch-action:none}
+ #field-pad>div{position:absolute;display:grid;gap:4px;pointer-events:auto}
+ #field-pad button{padding:0 5px;font-size:13px}
+ .field-tools{grid-template-columns:repeat(4,auto);left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top))}
+ .move,.skills{bottom:max(10px,env(safe-area-inset-bottom))}
+ .move{left:max(6px,env(safe-area-inset-left));grid-template-columns:repeat(3,46px)}
+ #field-pad .move button{font-size:21px;min-height:46px}
+ .move button:first-child{grid-column:2}
+ .move button:nth-child(2){grid-column:1}
+ .skills{right:max(6px,env(safe-area-inset-right));grid-template-columns:repeat(2,63px)}
+ .skills button:last-child{grid-column:span 2}
+ #hud{top:calc(52px + env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));width:min(55vw,220px);padding:5px}
+ #hud-bars{min-width:0;gap:2px}
+ #hud-bars .stat-row{grid-template-columns:46px 1fr}
+ #hud-bars .stat-text,#hud-scene,#quest-tracker{display:none!important}
+ #minimap-wrap{display:block;width:32vw;max-width:172px;height:auto;top:calc(54px + env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));bottom:auto}
+ #miniMap{display:block;width:100%;height:auto}
+ #xp-bar-wrap{top:auto;bottom:calc(194px + env(safe-area-inset-bottom));width:65vw;max-width:300px;left:50%;transform:translateX(-50%)}
+ #hotbar{bottom:calc(150px + env(safe-area-inset-bottom));max-width:96vw;padding:3px;gap:2px;grid-template-columns:repeat(8, minmax(30px,39px));width:fit-content}
+ #hotbar .hotbar-slot{width:100%;height:37px;min-width:0}
+ #hotbar .hotbar-slot img{width:22px;height:22px}
+ #guide-button{bottom:calc(108px + env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));height:44px;width:44px}
+ body:not([data-field=play]) :is(#guide-button,#hotbar,#hud,#minimap-wrap,#xp-bar-wrap){visibility:hidden}
+ #chat-input,#vote-panel textarea{font-size:16px}
+ #pause-card{max-height:calc(100dvh - 70px);margin-top:44px}
+ .focus-game :is(#guide-button,#xp-bar-wrap,#hotbar){display:none}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #hotbar{bottom:8px;max-width:calc(100vw - 370px);overflow-x:auto;grid-template-columns:repeat(8,36px)}
+ #xp-bar-wrap{bottom:55px;width:28vw}
+ #minimap-wrap{width:112px}
+ #hud{width:173px}
+ #guide-button{left:calc(100px + env(safe-area-inset-left));bottom:104px}
+ #tutorial-card{padding:14px}
+ #class-grid{grid-template-columns:repeat(3,1fr)}
+ #class-grid .class-item{min-height:120px;grid-template-rows:64px auto auto}
+ #class-grid img{height:64px}
+}
+@media(prefers-reduced-motion:reduce){#tutorial-action{animation:none}}
+#tutorial-action{animation:none}
+#class-grid .class-item,.back-link{touch-action:pan-y}
